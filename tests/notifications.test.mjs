@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createMailTransport,
   formatLeadEmail,
+  formatNewsletterEmail,
   isNotificationConfigured,
   MAX_ATTEMPTS,
   processNotificationBatch,
@@ -43,6 +44,12 @@ test('mail formatter includes transfer details and escapes user-provided HTML', 
   assert.match(email.html, /&lt;img/);
 });
 
+test('newsletter formatter creates a safe staff alert', () => {
+  const email = formatNewsletterEmail({ email: '<subscriber@example.com>', locale: 'fr', source: 'newsletter' });
+  assert.match(email.subject, /newsletter/i);
+  assert.match(email.text, /Language: fr/);
+  assert.doesNotMatch(email.html, /<subscriber/);
+});
 test('retry delays are exponential and capped; terminal attempts are bounded', () => {
   assert.equal(retryDelaySeconds(1), 60);
   assert.equal(retryDelaySeconds(3), 240);

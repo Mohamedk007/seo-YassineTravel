@@ -91,6 +91,37 @@ export function validateTransfer(body = {}) {
   };
 }
 
+export function validateNewsletter(body = {}) {
+  const email = clean(body.email, MAX.email).toLowerCase();
+  const errors = [];
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('A valid email is required.');
+  if (body.consent !== true) errors.push('Consent is required.');
+  if (body.website) errors.push('Spam check failed.');
+  return { errors, value: { email, locale: body.locale === 'fr' ? 'fr' : 'en' } };
+}
+
+export async function createNewsletterSubscription(value, { idempotencyKey }) {
+  const key = clean(idempotencyKey, 120) || crypto.randomUUID();
+  return withTransaction(async (connection) => {
+    const [existingEvent] = await connection.execute('SELECT id FROM notification_outbox WHERE idempotency_key = ? LIMIT 1', [key]);
+    if (existingEvent.length) return { duplicate: true };
+    const [existing] = await connection.execute('SELECT id FROM newsletter_subscribers WHERE email = ? LIMIT 1', [value.email]);
+    await connection.execute(
+      `INSERT INTO newsletter_subscribers (email, locale, source_path, consent_at)
+       VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE unsubscribed_at = NULL, locale = VALUES(locale), source_path = VALUES(source_path), consent_at = VALUES(consent_at)`,
+      [value.email, value.locale, value.sourcePath || null]
+    );
+    const [subscribers] = await connection.execute('SELECT id FROM newsletter_subscribers WHERE email = ? LIMIT 1', [value.email]);
+    const subscriberId = subscribers[0].id;
+    await connection.execute(
+      `INSERT INTO notification_outbox (event_type, lead_id, newsletter_subscriber_id, idempotency_key, payload_json)
+       VALUES ('newsletter.subscribed', NULL, ?, ?, ?)`,
+      [subscriberId, key, JSON.stringify({ source: 'newsletter', email: value.email, locale: value.locale })]
+    );
+    return { duplicate: Boolean(existing.length) };
+  });
+}
+
 export async function createLead(value, { source, idempotencyKey }) {
   const key = dedupeKey(value, idempotencyKey);
   return withTransaction(async (connection) => {

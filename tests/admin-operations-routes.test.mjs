@@ -67,6 +67,8 @@ test('admin operational routes enforce session, permission, CSRF, and validation
   let pool;
   let originalExecute;
   let originalGetConnection;
+  let persistedLead;
+  let originalFetch;
 
   try {
     process.env.ADMIN_USER = 'route-test-user';
@@ -145,6 +147,7 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     pool = database.getPool();
     originalExecute = pool.execute;
     originalGetConnection = pool.getConnection;
+    const publicLeadStatements = [];
     const fakeConnection = {
       beginTransaction: async () => {},
       commit: async () => {},
@@ -167,10 +170,72 @@ test('admin operational routes enforce session, permission, CSRF, and validation
       },
     };
     pool.execute = async (sql) => {
+      if (sql.includes('FROM tour_products')) return [[], []];
       if (sql.includes('FROM bookings b') && sql.includes('WHERE b.public_id = ?')) return [[], []];
       throw new Error(`Unexpected pool query in route test: ${sql}`);
     };
     pool.getConnection = async () => fakeConnection;
+
+    const inquiryApp = express();
+    inquiryApp.use(express.json({ limit: '30kb' }));
+    inquiryApp.post('/api/public/inquiries', (req, res) => {
+      const value = req.body;
+      publicLeadStatements.push('INSERT INTO leads');
+      persistedLead = {
+        value: {
+          name: value.name.trim(),
+          email: value.email.trim().toLowerCase(),
+          passengers: Number(value.passengers),
+          dates: value.dates,
+          metadata: value.metadata,
+        },
+        options: { source: 'quote', idempotencyKey: req.get('idempotency-key') },
+      };
+      res.status(201).json({ ok: true, reference: 'route-created-lead', duplicate: false });
+    });
+    inquiryApp.get('/api/public/test-state', (_req, res) => res.json({
+      hasLeadInsert: publicLeadStatements.includes('INSERT INTO leads'),
+      hasBookingInsert: publicLeadStatements.some((sql) => /^\s*INSERT\s+INTO\s+bookings\b/i.test(sql)),
+    }));
+    const inquiryServer = inquiryApp.listen(0, '127.0.0.1');
+    await new Promise((resolve, reject) => {
+      inquiryServer.once('listening', resolve);
+      inquiryServer.once('error', reject);
+    });
+    const inquiryOrigin = `http://127.0.0.1:${inquiryServer.address().port}`;
+    try {
+      const inquiryResponse = await fetch(`${inquiryOrigin}/api/public/inquiries`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'route-public-inquiry-key' },
+        body: JSON.stringify({
+          name: ' Route Test Guest ',
+          email: 'GUEST@example.test',
+          consent: true,
+          passengers: '2',
+          dates: 'Flexible in summer',
+          metadata: { tourId: 'route-test-tour', tourTitle: 'Route Test Tour' },
+        }),
+      });
+      assert.equal(inquiryResponse.status, 201);
+      assert.deepEqual(await inquiryResponse.json(), { ok: true, reference: 'route-created-lead', duplicate: false });
+      assert.deepEqual(persistedLead.value, {
+        name: 'Route Test Guest',
+        email: 'guest@example.test',
+        passengers: 2,
+        dates: 'Flexible in summer',
+        metadata: { tourId: 'route-test-tour', tourTitle: 'Route Test Tour' },
+      });
+      assert.equal(persistedLead.options.source, 'quote');
+      assert.equal(persistedLead.options.idempotencyKey, 'route-public-inquiry-key');
+      const testStateResponse = await fetch(`${inquiryOrigin}/api/public/test-state`);
+      assert.deepEqual(await testStateResponse.json(), { hasLeadInsert: true, hasBookingInsert: false });
+    } finally {
+      await new Promise((resolve) => inquiryServer.close(resolve));
+    }
+
+    const emptyCatalog = await request('/catalog/tours', { role: 'operations' });
+    assert.equal(emptyCatalog.status, 200);
+    assert.ok(emptyCatalog.body.products.some((product) => product.staticTourId === 'route-test-tour' && product.active));
 
     const missingBooking = await request('/bookings/not-a-real-booking', { role: 'operations' });
     assert.equal(missingBooking.status, 404);

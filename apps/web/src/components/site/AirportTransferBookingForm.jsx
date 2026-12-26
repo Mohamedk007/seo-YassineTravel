@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowRight, Check, MessageCircle } from 'lucide-react';
 import { waLink } from '@/data/contact';
 import { useToast } from '@/hooks/use-toast';
@@ -18,6 +18,8 @@ const COPY = {
 		placeholders: { fullName: 'Jane Doe', phone: '+1 555 000 0000', email: 'you@email.com', flightNumber: 'AT123', passengers: '2', dropoff: 'Hotel / riad name', notes: (airportCode) => `Any extra details for your ${airportCode} transfer…` },
 		submitLabel: 'Request transfer',
 		privacyNote: 'I agree that Yassine Travel may use these details to respond to my request.',
+		pending: 'Saving…',
+		retry: 'Retry sending',
 	},
 	fr: {
 		toastTitle: 'Demande de transfert reçue',
@@ -32,6 +34,8 @@ const COPY = {
 		placeholders: { fullName: 'Jeanne Dupont', phone: '+212 6 00 00 00 00', email: 'vous@email.com', flightNumber: 'AT123', passengers: '2', dropoff: 'Nom de l’hôtel / du riad', notes: (airportCode) => `Précisions utiles pour votre transfert ${airportCode}…` },
 		submitLabel: 'Demander le transfert',
 		privacyNote: 'J’accepte que Yassine Travel utilise ces informations pour répondre à ma demande.',
+		pending: 'Enregistrement…',
+		retry: 'Réessayer l’envoi',
 	},
 };
 
@@ -51,6 +55,7 @@ export function AirportTransferBookingForm({ airportName, airportCode }) {
 	const [sent, setSent] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const idempotencyKey = useRef(crypto.randomUUID());
 
 	const onSubmit = async (event) => {
 		event.preventDefault();
@@ -62,7 +67,7 @@ export function AirportTransferBookingForm({ airportName, airportCode }) {
 		try {
 			const response = await fetch('/api/public/transfers', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey.current },
 				body: JSON.stringify({ ...data, airportCode, locale: lang, consent: data.consent === 'on', landingPath: window.location.pathname }),
 			});
 			const result = await response.json().catch(() => ({}));
@@ -102,9 +107,9 @@ export function AirportTransferBookingForm({ airportName, airportCode }) {
 				<Field label={copy.fields.dropoff} name="dropoff" placeholder={copy.placeholders.dropoff} />
 			</div>
 			<label className="mt-4 block"><span className="mb-1.5 block text-sm font-medium">{copy.fields.notes}</span><textarea name="message" rows={3} placeholder={copy.placeholders.notes(airportCode)} className="w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring" /></label>
-			<label className="mt-4 flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" name="consent" required className="mt-0.5 h-4 w-4 rounded border-input" /><span>{copy.privacyNote}</span></label>
-			{error ? <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p> : null}
-			<button type="submit" disabled={busy} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.99] disabled:cursor-wait disabled:opacity-60">{busy ? 'Sending…' : copy.submitLabel} <ArrowRight className="h-4 w-4" /></button>
+			<label className="mt-4 flex items-start gap-2 text-xs text-muted-foreground"><input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden" /><input type="checkbox" name="consent" required className="mt-0.5 h-4 w-4 rounded border-input" /><span>{copy.privacyNote}</span></label>
+			{busy ? <p className="mt-3 text-sm text-muted-foreground" role="status" aria-live="polite">{copy.pending}</p> : null}{error ? <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p> : null}
+			<button type="submit" disabled={busy} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.99] disabled:cursor-wait disabled:opacity-60">{busy ? copy.pending : error ? copy.retry : copy.submitLabel} <ArrowRight className="h-4 w-4" /></button>
 		</form>
 	);
 }

@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 
 const STATUS_LABELS = {
-  new: 'New', contacted: 'Contacted', qualified: 'Qualified', quoted: 'Quoted',
-  awaiting_payment: 'Awaiting payment', booked: 'Booked', confirmed: 'Confirmed',
-  cancelled: 'Cancelled', completed: 'Completed', closed: 'Closed', lost: 'Lost',
+  new: 'New', contacted: 'Contacted', quoted: 'Quoted',
+  awaiting_payment: 'Awaiting payment', confirmed: 'Confirmed',
+  cancelled: 'Cancelled', completed: 'Completed',
+  qualified: 'Qualified (historical)', booked: 'Booked (historical)', closed: 'Closed (historical)', lost: 'Lost (historical)',
 };
 
 function date(value) {
@@ -118,6 +119,7 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking })
           <div className="adm-pagination"><button className="adm-btn adm-btn-small" disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span className="adm-muted">Page {filters.page} of {totalPages}</span><button className="adm-btn adm-btn-small" disabled={filters.page >= totalPages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>
         </div>
         {selected ? <aside className="adm-card adm-lead-detail"><div className="adm-lead-detail-head"><div><h3>{selected.lead.fullName}</h3><span className="adm-muted adm-small">{selected.lead.publicId}</span></div><button className="adm-btn adm-btn-small" onClick={() => setSelected(null)}>Close</button></div>
+          <label className="adm-label">Status<select className="adm-input" value={selected.lead.status} onChange={(e) => changeStatus(e.target.value)}>{(data?.statuses || Object.keys(STATUS_LABELS)).map((status) => <option key={status} value={status}>{STATUS_LABELS[status] || status}</option>)}{!data?.statuses?.includes(selected.lead.status) ? <option value={selected.lead.status}>{STATUS_LABELS[selected.lead.status] || `${selected.lead.status} (historical)`}</option> : null}</select></label>
           <label className="adm-label">Assigned to<select className="adm-input" value={selected.lead.assignedTo || ''} onChange={(e) => assign(e.target.value)} disabled={staffError && staff.length === 0}>
             <option value="">Unassigned</option>
             {staff.map((member) => <option key={member.id} value={member.id}>{member.username} ({member.role})</option>)}

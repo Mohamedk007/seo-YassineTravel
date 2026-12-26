@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { getPool, isDatabaseConfigured } from '../db.js';
+import { isDatabaseConfigured } from '../db.js';
 import { consumeRateLimit } from '../modules/rate-limit.js';
-import { createLead, createTransfer, validateLead, validateTransfer } from '../modules/leads.js';
+import { createLead, createNewsletterSubscription, createTransfer, validateLead, validateNewsletter, validateTransfer } from '../modules/leads.js';
 
 const fallbackAttempts = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
@@ -103,18 +103,14 @@ export function mountPublicLeadRoutes(app) {
   });
 
   router.post('/newsletter', async (req, res) => {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const locale = req.body?.locale === 'fr' ? 'fr' : 'en';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      res.status(422).json({ error: 'Please enter a valid email address.' });
+    const { errors, value } = validateNewsletter({ ...req.body, sourcePath: req.get('referer')?.slice(0, 500) || null });
+    if (errors.length) {
+      res.status(422).json({ error: 'Please check your email and consent.', details: errors });
       return;
     }
     try {
-      await getPool().execute(
-        'INSERT INTO newsletter_subscribers (email, locale, source_path) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE unsubscribed_at = NULL, locale = VALUES(locale), source_path = VALUES(source_path)',
-        [email, locale, req.get('referer')?.slice(0, 500) || null]
-      );
-      res.status(201).json({ ok: true });
+      const result = await createNewsletterSubscription(value, { idempotencyKey: idempotencyKey(req) });
+      res.status(result.duplicate ? 200 : 201).json({ ok: true, duplicate: result.duplicate });
     } catch (error) {
       console.error('[public-lead] newsletter failed', { code: error.code });
       res.status(503).json({ error: 'Subscription could not be saved. Please try again.' });

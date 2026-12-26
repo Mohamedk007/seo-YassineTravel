@@ -9,9 +9,11 @@ export async function listNotificationOutbox({ page = 1, pageSize = 25, status =
   const rows = await query(
     `SELECT o.id, o.event_type AS eventType, o.status, o.attempts,
             o.available_at AS availableAt, o.sent_at AS sentAt, o.last_error AS lastError,
-            o.created_at AS createdAt, l.public_id AS leadPublicId, l.source
+            o.created_at AS createdAt, l.public_id AS leadPublicId, l.source,
+            n.email AS newsletterEmail, n.locale AS newsletterLocale
        FROM notification_outbox o
-       JOIN leads l ON l.id = o.lead_id
+       LEFT JOIN leads l ON l.id = o.lead_id
+       LEFT JOIN newsletter_subscribers n ON n.id = o.newsletter_subscriber_id
        ${where}
       ORDER BY o.created_at DESC, o.id DESC
       LIMIT ? OFFSET ?`, [...params, safePageSize, offset]

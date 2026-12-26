@@ -1,6 +1,7 @@
 import { query, withTransaction } from '../db.js';
 
-const STATUSES = ['new', 'contacted', 'qualified', 'quoted', 'awaiting_payment', 'booked', 'confirmed', 'cancelled', 'completed', 'closed', 'lost'];
+const STATUSES = ['new', 'contacted', 'quoted', 'awaiting_payment', 'confirmed', 'cancelled', 'completed'];
+const LEGACY_STATUSES = ['qualified', 'booked', 'closed', 'lost'];
 
 function clean(value, max = 5000) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';

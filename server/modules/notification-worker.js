@@ -63,6 +63,15 @@ function escapeHtml(value) {
   })[character]);
 }
 
+export function formatNewsletterEmail(payload = {}) {
+  const subject = 'New newsletter subscription';
+  const rows = [['Email', payload.email], ['Language', payload.locale], ['Source', payload.source]]
+    .filter(([, value]) => value !== null && value !== undefined && value !== '');
+  const text = rows.map(([label, value]) => `${label}: ${value}`).join('\\n');
+  const html = `<h2>${escapeHtml(subject)}</h2><table>${rows.map(([label, value]) => `<tr><th align="left">${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`).join('')}</table>`;
+  return { subject, text, html };
+}
+
 export function formatLeadEmail(payload = {}) {
   const transfer = payload.source === 'airport_transfer';
   const subject = transfer ? 'New airport transfer request' : 'New tour inquiry';
@@ -144,9 +153,9 @@ export async function processNotificationBatch({ limit = 10, pool = getPool(), t
     const row = await claimOne(pool);
     if (!row) break;
     try {
-      if (row.event_type !== 'lead.created') throw Object.assign(new Error('Unsupported event'), { code: 'UNSUPPORTED_EVENT' });
+      if (!['lead.created', 'newsletter.subscribed'].includes(row.event_type)) throw Object.assign(new Error('Unsupported event'), { code: 'UNSUPPORTED_EVENT' });
       const payload = typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json;
-      const mail = formatLeadEmail(payload);
+      const mail = row.event_type === 'newsletter.subscribed' ? formatNewsletterEmail(payload) : formatLeadEmail(payload);
       await mailTransport.sendMail({ from, to, subject: mail.subject, text: mail.text, html: mail.html });
       await pool.execute(
         `UPDATE notification_outbox

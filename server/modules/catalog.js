@@ -51,8 +51,8 @@ export async function ensureTourProduct(connection, staticTour, actorId = null) 
   return rows[0] || null;
 }
 
-export async function listTourProducts() {
-  return query(
+export async function listTourProducts(staticTours = []) {
+  const products = await query(
     `SELECT public_id AS publicId, static_tour_id AS staticTourId,
             currency, base_price AS basePrice, max_capacity AS maxCapacity,
             timezone, active, createdAt, updatedAt
@@ -63,4 +63,27 @@ export async function listTourProducts() {
        ) products
       ORDER BY static_tour_id ASC`
   );
+  if (!Array.isArray(staticTours) || staticTours.length === 0) return products;
+
+  const productsByTourId = new Map(products.map((product) => [product.staticTourId, product]));
+  return staticTours
+    .filter((tour) => typeof tour?.id === 'string' && tour.id.trim())
+    .map((tour) => {
+      const staticTourId = tour.id.trim();
+      const product = productsByTourId.get(staticTourId);
+      if (product) return { ...product, title: tour.title || staticTourId };
+      const fields = operationalTourFields(tour);
+      return {
+        publicId: null,
+        staticTourId: fields.staticTourId,
+        title: tour.title || staticTourId,
+        currency: fields.currency,
+        basePrice: fields.basePrice,
+        maxCapacity: fields.maxCapacity,
+        timezone: fields.timezone,
+        active: 1,
+        createdAt: null,
+        updatedAt: null,
+      };
+    });
 }

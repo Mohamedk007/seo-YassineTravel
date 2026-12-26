@@ -907,7 +907,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
   api.get("/catalog/tours", requirePermission('catalog.read'), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tour catalog is unavailable until DATABASE_URL is configured." });
     try {
-      res.json({ products: await listTourProducts() });
+      res.json({ products: await listTourProducts(ssr.getTours(ssr.DEFAULT_LANGUAGE || 'en')) });
     } catch (error) {
       console.error("[admin] operational catalog list failed:", error.message);
       res.status(503).json({ error: "The operational tour catalog is temporarily unavailable." });
