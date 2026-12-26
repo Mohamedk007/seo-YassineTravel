@@ -1,0 +1,5 @@
+ALTER TABLE customers
+  MODIFY COLUMN public_id CHAR(32) NOT NULL;
+
+ALTER TABLE leads
+  MODIFY COLUMN public_id CHAR(32) NOT NULL;

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api';
 import { buildNavigation, findCatalogItem } from './catalog';
 import { DatasetEditor, EditorContext, ImagePicker } from './editor';
+import { LeadsPage } from './LeadsPage';
 
 function formatDate(value) {
 	if (!value) return '';
@@ -741,6 +742,9 @@ export function AdminApp() {
 						))}
 						<div className="adm-nav-section">
 							<h4>Tools</h4>
+							<button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>
+								Lead inbox
+							</button>
 							<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
 								Media library
 							</button>
@@ -764,7 +768,8 @@ export function AdminApp() {
 					{index && view.type === 'content' ? (
 						<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
 					) : null}
-					{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
+					{index && view.type === 'leads' ? <LeadsPage notify={notify} /> : null}
+						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 					{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
 				</main>
 			</div>

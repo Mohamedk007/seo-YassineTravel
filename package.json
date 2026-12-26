@@ -7,6 +7,8 @@
     "dev": "npm run dev --prefix apps/web",
     "build": "npm run build --prefix apps/web",
     "start": "node server.js",
+    "db:migrate": "node tools/migrate-db.mjs",
+    "db:health": "node tools/check-db.mjs",
     "lint": "npm run lint --prefix apps/web"
   },
   "workspaces": [
@@ -14,6 +16,7 @@
   ],
   "dependencies": {
     "express": "^5.2.1",
+    "mysql2": "^3.11.0",
     "sanitize-html": "^2.18.0"
   },
   "devDependencies": {

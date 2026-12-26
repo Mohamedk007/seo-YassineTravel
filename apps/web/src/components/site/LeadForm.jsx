@@ -28,11 +28,31 @@ export function LeadForm({ compact = false, title, subtitle }) {
 	const lang = useLocale();
 	const CONFIG = getLeadFormConfig(lang);
 	const [sent, setSent] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState('');
 
-	const onSubmit = (event) => {
+	const onSubmit = async (event) => {
 		event.preventDefault();
-		setSent(true);
-		toast({ title: CONFIG.toastTitle, description: CONFIG.toastDescription });
+		if (busy) return;
+		setBusy(true);
+		setError('');
+		const form = event.currentTarget;
+		const data = Object.fromEntries(new FormData(form).entries());
+		try {
+			const response = await fetch('/api/public/inquiries', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+				body: JSON.stringify({ ...data, locale: lang, consent: data.consent === 'on', landingPath: window.location.pathname }),
+			});
+			const result = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(result.error || 'We could not save your request. Please try again or contact us on WhatsApp.');
+			setSent(true);
+			toast({ title: CONFIG.toastTitle, description: CONFIG.toastDescription });
+		} catch (submissionError) {
+			setError(submissionError.message || CONFIG.errorDescription);
+		} finally {
+			setBusy(false);
+		}
 	};
 
 	if (sent) {
@@ -64,10 +84,14 @@ export function LeadForm({ compact = false, title, subtitle }) {
 				<span className="mb-1.5 block text-sm font-medium">{CONFIG.fieldLabels.message}</span>
 				<textarea name="message" rows={3} placeholder={CONFIG.placeholders.message} className="w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring" />
 			</label>
-			<button type="submit" className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.99]">
-				{CONFIG.submitLabel} <ArrowRight className="h-4 w-4" />
+			<label className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
+				<input type="checkbox" name="consent" required className="mt-0.5 h-4 w-4 rounded border-input" />
+				<span>{CONFIG.privacyNote}</span>
+			</label>
+			{error ? <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p> : null}
+			<button type="submit" disabled={busy} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3.5 font-semibold text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.99] disabled:cursor-wait disabled:opacity-60">
+				{busy ? 'Sending…' : CONFIG.submitLabel} <ArrowRight className="h-4 w-4" />
 			</button>
-			<p className="mt-3 text-center text-xs text-muted-foreground">{CONFIG.privacyNote}</p>
 		</form>
 	);
 }
@@ -76,19 +100,37 @@ export function Newsletter() {
 	const { toast } = useToast();
 	const lang = useLocale();
 	const CONFIG = getLeadFormConfig(lang);
+	const [busy, setBusy] = useState(false);
+
+	const submit = async (event) => {
+		event.preventDefault();
+		if (busy) return;
+		setBusy(true);
+		const form = event.currentTarget;
+		const email = new FormData(form).get('email');
+		try {
+			const response = await fetch('/api/public/newsletter', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ email, locale: lang }),
+			});
+			const result = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(result.error || 'Subscription could not be saved.');
+			form.reset();
+			toast({ title: CONFIG.newsletterToastTitle, description: CONFIG.newsletterToastDescription });
+		} catch (error) {
+			toast({ title: 'Subscription failed', description: error.message });
+		} finally {
+			setBusy(false);
+		}
+	};
 
 	return (
-		<form
-			onSubmit={(event) => {
-				event.preventDefault();
-				event.currentTarget.reset();
-				toast({ title: CONFIG.newsletterToastTitle, description: CONFIG.newsletterToastDescription });
-			}}
-			className="flex w-full max-w-md gap-2"
-		>
+		<form onSubmit={submit} className="flex w-full max-w-md gap-2">
 			<input
-				required
+				name="email"
 				type="email"
+				required
 				placeholder={CONFIG.newsletterPlaceholder}
 				className="min-w-0 flex-1 rounded-full border border-white/20 bg-white/10 px-4 py-3 text-sm text-white outline-none placeholder:text-white/50 focus:ring-2 focus:ring-gold"
 			/>

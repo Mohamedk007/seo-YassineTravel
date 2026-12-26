@@ -52,7 +52,14 @@ export const api = {
 	listBackups: () => request('GET', '/backups'),
 	restoreBackup: (name) => request('POST', `/backups/${encodeURIComponent(name)}/restore`, {}),
 	importContent: (data) => request('POST', '/import', data),
-	gitStatus: () => request('GET', '/git/status'),
-	gitPush: (message) => request('POST', '/git/push', { message }),
-	exportUrl: '/api/admin/export',
+		gitPush: (message) => request('POST', '/git/push', { message }),
+		gitStatus: () => request('GET', '/git/status'),
+	listLeads: (params = {}) => {
+		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
+		return request('GET', `/leads${search.toString() ? `?${search}` : ''}`);
+	},
+	getLead: (publicId) => request('GET', `/leads/${encodeURIComponent(publicId)}`),
+	updateLeadStatus: (publicId, status) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/status`, { status }),
+	addLeadNote: (publicId, note) => request('POST', `/leads/${encodeURIComponent(publicId)}/notes`, { note }),
+
 };

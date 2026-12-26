@@ -21,6 +21,8 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import sanitizeHtml from "sanitize-html";
+import { isDatabaseConfigured } from "./server/db.js";
+import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote } from "./server/modules/admin-leads.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -824,6 +826,62 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
     req.adminUser = session.u;
     next();
+  });
+
+  api.get("/leads", async (req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+      return;
+    }
+    try {
+      res.json(await listLeads(req.query));
+    } catch (error) {
+      console.error("[admin] lead list failed:", error.message);
+      res.status(503).json({ error: "The lead inbox is temporarily unavailable." });
+    }
+  });
+
+  api.get("/leads/statuses", (req, res) => res.json({ statuses: STATUSES }));
+
+  api.get("/leads/:publicId", async (req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+      return;
+    }
+    try {
+      const result = await getLead(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead detail failed:", error.message);
+      res.status(503).json({ error: "The lead is temporarily unavailable." });
+    }
+  });
+
+  api.patch("/leads/:publicId/status", express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await updateLeadStatus(req.params.publicId, req.body?.status, req.adminUser);
+      if (result?.error) return res.status(422).json(result);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead status update failed:", error.message);
+      res.status(503).json({ error: "The lead could not be updated." });
+    }
+  });
+
+  api.post("/leads/:publicId/notes", express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await addLeadNote(req.params.publicId, req.body?.note, req.adminUser);
+      if (result?.error) return res.status(422).json(result);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("[admin] lead note failed:", error.message);
+      res.status(503).json({ error: "The note could not be saved." });
+    }
   });
 
   api.get("/content", (req, res) => {
