@@ -486,6 +486,20 @@ export function buildNavigation(serverKeys, languages) {
 	return sections;
 }
 
+export function blogTranslationStatus(value, counterpart) {
+	if (!Array.isArray(value) || !Array.isArray(counterpart)) return null;
+	const ids = value.map((post) => post?.id).filter(Boolean);
+	const counterpartIds = counterpart.map((post) => post?.id).filter(Boolean);
+	const counterpartSet = new Set(counterpartIds);
+	const currentSet = new Set(ids);
+	return {
+		currentCount: value.length,
+		counterpartCount: counterpart.length,
+		missingInCounterpart: ids.filter((id) => !counterpartSet.has(id)),
+		missingInCurrent: counterpartIds.filter((id) => !currentSet.has(id)),
+	};
+}
+
 export function findCatalogItem(key) {
 	for (const section of SECTIONS) {
 		for (const item of section.items) {

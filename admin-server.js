@@ -26,6 +26,9 @@ import { authenticateStaff, hasPermission, permissionsForRole, listStaffUsers } 
 import { recordAudit, listAuditEvents } from "./server/modules/audit.js";
 import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote, assignLead, listCustomers, getCustomer } from "./server/modules/admin-leads.js";
 import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
+import { listTourProducts } from "./server/modules/catalog.js";
+import { createBooking, getBooking, listBookings, replaceBookingResources, updateBookingStatus } from "./server/modules/bookings.js";
+import { listCalendarEvents } from "./server/modules/calendar.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -855,6 +858,142 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     req.adminRole = session.role || process.env.ADMIN_ROLE || 'owner';
     req.adminUserId = session.userId || null;
     next();
+  });
+
+  function staticTourById(staticTourId) {
+    const id = typeof staticTourId === "string" ? staticTourId.trim() : "";
+    if (!id || typeof ssr.getTours !== "function") return null;
+    for (const lang of ssr.SUPPORTED_LANGUAGES || [ssr.DEFAULT_LANGUAGE || "en"]) {
+      const tour = ssr.getTours(lang).find((item) => String(item?.id || "") === id);
+      if (tour) return tour;
+    }
+    return null;
+  }
+
+  function bookingActor(req) {
+    return { id: req.adminUserId || null, username: req.adminUser || null };
+  }
+
+  function overrideReasonFrom(body) {
+    return typeof body?.overrideReason === "string" ? body.overrideReason.trim() : "";
+  }
+
+  function requireBookingOverride(req, res, body) {
+    if (overrideReasonFrom(body) && !hasPermission(req.adminRole, 'bookings.override')) {
+      res.status(403).json({ error: "You do not have permission to override booking conflicts." });
+      return false;
+    }
+    return true;
+  }
+
+  function sendBookingException(res, error, fallbackMessage) {
+    if (error?.code === 'CONFLICT') {
+      return res.status(409).json({
+        error: error.message,
+        code: 'BOOKING_CONFLICT',
+        conflicts: Array.isArray(error.conflicts) ? error.conflicts : [],
+      });
+    }
+    if (error?.code === 'IDEMPOTENCY_CONFLICT') {
+      return res.status(409).json({ error: error.message, code: 'IDEMPOTENCY_CONFLICT' });
+    }
+    if (error?.code === 'VALIDATION') {
+      return res.status(422).json({ error: error.message, details: error.details || [] });
+    }
+    console.error(`[admin] ${fallbackMessage}:`, error?.message || error);
+    return res.status(503).json({ error: fallbackMessage });
+  }
+
+  api.get("/catalog/tours", requirePermission('catalog.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tour catalog is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json({ products: await listTourProducts() });
+    } catch (error) {
+      console.error("[admin] operational catalog list failed:", error.message);
+      res.status(503).json({ error: "The operational tour catalog is temporarily unavailable." });
+    }
+  });
+
+  api.get("/bookings", requirePermission('bookings.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listBookings(req.query));
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] booking list failed:", error.message);
+      res.status(503).json({ error: "Bookings are temporarily unavailable." });
+    }
+  });
+
+  api.get("/bookings/:publicId", requirePermission('bookings.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await getBooking(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Booking not found." });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] booking detail failed:", error.message);
+      res.status(503).json({ error: "The booking is temporarily unavailable." });
+    }
+  });
+
+  api.post("/bookings", requirePermission('bookings.write'), express.json({ limit: "50kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    if (!requireBookingOverride(req, res, req.body)) return;
+    const staticTourId = req.body?.staticTourId || req.body?.tourId;
+    const staticTour = staticTourById(staticTourId);
+    if (!staticTour) return res.status(422).json({ error: "The selected tour product is not available.", details: ["Choose a tour from the known public catalog."] });
+    try {
+      const result = await createBooking(req.body, { staticTour, actor: bookingActor(req), overrideReason: overrideReasonFrom(req.body) });
+      if (result?.error) return res.status(422).json(result);
+      res.status(result?.duplicate ? 200 : 201).json(result);
+    } catch (error) {
+      return sendBookingException(res, error, "The booking could not be created.");
+    }
+  });
+
+  api.patch("/bookings/:publicId/status", requirePermission('bookings.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    if (!requireBookingOverride(req, res, req.body)) return;
+    try {
+      const result = await updateBookingStatus(req.params.publicId, req.body?.status, {
+        actor: bookingActor(req),
+        reason: req.body?.reason,
+        overrideReason: overrideReasonFrom(req.body),
+      });
+      if (!result) return res.status(404).json({ error: "Booking not found." });
+      if (result.error) return res.status(422).json(result);
+      res.json(result);
+    } catch (error) {
+      return sendBookingException(res, error, "The booking status could not be updated.");
+    }
+  });
+
+  api.put("/bookings/:publicId/resources", requirePermission('bookings.write'), express.json({ limit: "50kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    if (!requireBookingOverride(req, res, req.body)) return;
+    try {
+      const result = await replaceBookingResources(req.params.publicId, req.body?.resources, {
+        actor: bookingActor(req),
+        overrideReason: overrideReasonFrom(req.body),
+      });
+      if (!result) return res.status(404).json({ error: "Booking not found." });
+      if (result.error) return res.status(422).json(result);
+      res.json(result);
+    } catch (error) {
+      return sendBookingException(res, error, "The booking resources could not be saved.");
+    }
+  });
+
+  api.get("/calendar", requirePermission('calendar.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "The operations calendar is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listCalendarEvents(req.query));
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] calendar list failed:", error.message);
+      res.status(503).json({ error: "The operations calendar is temporarily unavailable." });
+    }
   });
 
   api.get("/notifications/outbox", requirePermission('notifications.read'), async (req, res) => {

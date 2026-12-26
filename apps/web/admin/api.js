@@ -1,10 +1,12 @@
 // Thin client for the /api/admin endpoints served by admin-server.js.
 
 export class ApiError extends Error {
-	constructor(message, { status, details, url } = {}) {
+	constructor(message, options = {}) {
 		super(message);
+		const { status, details, conflicts, url } = options;
 		this.status = status;
 		this.details = details || [];
+		this.conflicts = conflicts || [];
 		this.url = url || null;
 	}
 }
@@ -32,10 +34,16 @@ async function request(method, url, body, { raw = false } = {}) {
 		throw new ApiError(data?.error || `Request failed (${response.status})`, {
 			status: response.status,
 			details: data?.details,
+			conflicts: data?.conflicts,
 			url: data?.url,
 		});
 	}
 	return data;
+}
+
+function queryString(params) {
+	const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
+	return search.toString() ? `?${search}` : '';
 }
 
 export const api = {
@@ -54,26 +62,21 @@ export const api = {
 	importContent: (data) => request('POST', '/import', data),
 	gitPush: (message) => request('POST', '/git/push', { message }),
 	gitStatus: () => request('GET', '/git/status'),
-	listLeads: (params = {}) => {
-		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
-		return request('GET', `/leads${search.toString() ? `?${search}` : ''}`);
-	},
-	listNotifications: (params = {}) => {
-		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
-		return request('GET', `/notifications/outbox${search.toString() ? `?${search}` : ''}`);
-	},
+	listLeads: (params = {}) => request('GET', `/leads${queryString(params)}`),
+	listNotifications: (params = {}) => request('GET', `/notifications/outbox${queryString(params)}`),
 	getLead: (publicId) => request('GET', `/leads/${encodeURIComponent(publicId)}`),
 	updateLeadStatus: (publicId, status) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/status`, { status }),
 	addLeadNote: (publicId, note) => request('POST', `/leads/${encodeURIComponent(publicId)}/notes`, { note }),
 	assignLead: (publicId, staffUserId) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/assignment`, { staffUserId }),
-	listCustomers: (params = {}) => {
-		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
-		return request('GET', `/customers${search.toString() ? `?${search}` : ''}`);
-	},
+	listCustomers: (params = {}) => request('GET', `/customers${queryString(params)}`),
 	getCustomer: (publicId) => request('GET', `/customers/${encodeURIComponent(publicId)}`),
 	listStaff: () => request('GET', '/staff'),
-	listAudit: (params = {}) => {
-		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
-		return request('GET', `/audit${search.toString() ? `?${search}` : ''}`);
-	},
+	listAudit: (params = {}) => request('GET', `/audit${queryString(params)}`),
+	listTourProducts: () => request('GET', '/catalog/tours'),
+	listBookings: (params = {}) => request('GET', `/bookings${queryString(params)}`),
+	getBooking: (publicId) => request('GET', `/bookings/${encodeURIComponent(publicId)}`),
+	createBooking: (body) => request('POST', '/bookings', body),
+	updateBookingStatus: (publicId, status, reason = '', overrideReason = '') => request('PATCH', `/bookings/${encodeURIComponent(publicId)}/status`, { status, reason, overrideReason }),
+	replaceBookingResources: (publicId, resources, overrideReason = '') => request('PUT', `/bookings/${encodeURIComponent(publicId)}/resources`, { resources, overrideReason }),
+	listCalendar: (params = {}) => request('GET', `/calendar${queryString(params)}`),
 };

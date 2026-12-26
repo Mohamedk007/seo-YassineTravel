@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import { buildNavigation, findCatalogItem } from './catalog';
+import { buildNavigation, blogTranslationStatus, findCatalogItem } from './catalog';
 import { DatasetEditor, EditorContext, ImagePicker } from './editor';
 import { LeadsPage } from './LeadsPage';
+import { OperationsPage } from './OperationsPage';
 
 function formatDate(value) {
 	if (!value) return '';
@@ -123,6 +124,8 @@ function ContentPage({ contentKey, routes, onSaved, setDirty, notify }) {
 	const [mode, setMode] = useState('form');
 	const [jsonText, setJsonText] = useState('');
 	const [jsonError, setJsonError] = useState('');
+	const [counterpartDraft, setCounterpartDraft] = useState(null);
+	const [translationStatus, setTranslationStatus] = useState(null);
 	const [filter, setFilter] = useState('');
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState(null);
@@ -143,6 +146,31 @@ function ContentPage({ contentKey, routes, onSaved, setDirty, notify }) {
 	useEffect(() => {
 		load();
 	}, [load]);
+
+	useEffect(() => {
+		if (!/^blog\.(?:en|fr)$/.test(contentKey)) {
+			setCounterpartDraft(null);
+			setTranslationStatus(null);
+			return undefined;
+		}
+		const counterpartKey = contentKey === 'blog.en' ? 'blog.fr' : 'blog.en';
+		let active = true;
+		api
+			.getContent(counterpartKey)
+			.then((data) => {
+				if (active) setCounterpartDraft(data.value);
+			})
+			.catch(() => {
+				if (active) setCounterpartDraft(null);
+			});
+		return () => {
+			active = false;
+		};
+	}, [contentKey]);
+
+	useEffect(() => {
+		setTranslationStatus(blogTranslationStatus(draft, counterpartDraft));
+	}, [draft, counterpartDraft]);
 
 	const dirty = draft !== null && JSON.stringify(draft) !== original;
 	useEffect(() => {
@@ -276,6 +304,17 @@ function ContentPage({ contentKey, routes, onSaved, setDirty, notify }) {
 			</header>
 
 			{item.help ? <p className="adm-help">{item.help}</p> : null}
+
+			{translationStatus ? (
+				<div className={`adm-alert ${translationStatus.missingInCounterpart.length || translationStatus.missingInCurrent.length ? 'adm-alert-warning' : 'adm-alert-success'}`}>
+					<strong>Translation pairing:</strong>{' '}
+					{translationStatus.missingInCounterpart.length || translationStatus.missingInCurrent.length
+						? `${translationStatus.missingInCounterpart.length} article(s) in this language are not in the other language, and ${translationStatus.missingInCurrent.length} article(s) exist only in the other language.`
+						: `All ${translationStatus.currentCount} article IDs are paired in both languages.`}
+					{translationStatus.missingInCounterpart.length ? <span> Missing there: {translationStatus.missingInCounterpart.join(', ')}.</span> : null}
+					{translationStatus.missingInCurrent.length ? <span> Missing here: {translationStatus.missingInCurrent.join(', ')}.</span> : null}
+				</div>
+			) : null}
 
 			{saveError ? (
 				<div className="adm-alert adm-alert-error">
@@ -781,6 +820,14 @@ export function AdminApp() {
 						))}
 						<div className="adm-nav-section">
 							<h4>Tools</h4>
+							{permissionAllowed(session, 'calendar.read') || permissionAllowed(session, 'bookings.read') ? <>
+								{permissionAllowed(session, 'calendar.read') ? <button type="button" className={view.type === 'calendar' ? 'is-active' : ''} onClick={() => navigate({ type: 'calendar' })}>
+									Calendar
+								</button> : null}
+								{permissionAllowed(session, 'bookings.read') ? <button type="button" className={view.type === 'bookings' ? 'is-active' : ''} onClick={() => navigate({ type: 'bookings' })}>
+									Bookings
+								</button> : null}
+							</> : null}
 							<button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>
 								Lead inbox
 							</button>
@@ -809,18 +856,26 @@ export function AdminApp() {
 					</div>
 				</aside>
 
-				<main className="adm-main">
-					{!index ? <p className="adm-muted adm-pad">Loading...</p> : null}
-					{index && view.type === 'dashboard' ? <Dashboard sections={sections} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
-					{index && view.type === 'content' ? (
-						<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
-					) : null}
-					{index && view.type === 'leads' ? <LeadsPage notify={notify} /> : null}
+					<main className="adm-main">
+						{!index && view.type !== 'calendar' && view.type !== 'bookings' ? <p className="adm-muted adm-pad">Loading...</p> : null}
+						{index && view.type === 'dashboard' ? <Dashboard sections={sections} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
+						{index && view.type === 'content' ? (
+							<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
+						) : null}
+						{index && view.type === 'leads' ? <LeadsPage notify={notify} /> : null}
+						{(view.type === 'calendar' || view.type === 'bookings') ? <OperationsPage
+							notify={notify}
+							canReadCalendar={permissionAllowed(session, 'calendar.read')}
+							canReadBookings={permissionAllowed(session, 'bookings.read')}
+							canWrite={permissionAllowed(session, 'bookings.write')}
+							canOverride={permissionAllowed(session, 'bookings.override')}
+							initialMode={view.type === 'bookings' ? 'bookings' : 'calendar'}
+						/> : null}
 						{index && view.type === 'customers' ? <CustomersPage notify={notify} /> : null}
 						{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
-					{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
-				</main>
+						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
+					</main>
 			</div>
 
 			{picker ? (

@@ -5,7 +5,8 @@ import { hasPermission, permissionsForRole, normalizeRole, hashPassword, verifyP
 test('roles expose only their assigned permissions', () => {
   assert.equal(hasPermission('owner', 'anything'), true);
   assert.equal(hasPermission('operations', 'leads.read'), true);
-  assert.equal(hasPermission('operations', 'finance.write'), false);
+  assert.equal(hasPermission('operations', 'bookings.override'), false);
+  assert.equal(hasPermission('owner', 'bookings.override'), true);
   assert.equal(hasPermission('sales', 'customers.write'), true);
   assert.equal(hasPermission('accounting', 'leads.write'), false);
   assert.deepEqual(permissionsForRole('unknown'), []);
