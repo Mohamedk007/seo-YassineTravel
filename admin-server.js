@@ -23,6 +23,7 @@ import { promisify } from "node:util";
 import sanitizeHtml from "sanitize-html";
 import { isDatabaseConfigured } from "./server/db.js";
 import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote } from "./server/modules/admin-leads.js";
+import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -826,6 +827,18 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
     req.adminUser = session.u;
     next();
+  });
+
+  api.get("/notifications/outbox", async (req, res) => {
+    if (!isDatabaseConfigured()) {
+      return res.status(503).json({ error: "Notification delivery status is unavailable until DATABASE_URL is configured." });
+    }
+    try {
+      res.json(await listNotificationOutbox(req.query));
+    } catch (error) {
+      console.error("[admin] notification outbox list failed:", error.message);
+      res.status(503).json({ error: "Notification delivery status is temporarily unavailable." });
+    }
   });
 
   api.get("/leads", async (req, res) => {

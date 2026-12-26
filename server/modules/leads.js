@@ -125,6 +125,17 @@ export async function createLead(value, { source, idempotencyKey }) {
       'INSERT INTO lead_events (lead_id, event_type, to_status, actor) VALUES (?, ?, ?, ?)',
       [result.insertId, 'created', 'new', 'public']
     );
+    await enqueueLeadNotification(connection, result.insertId, {
+      publicId: leadPublicId,
+      source,
+      locale: value.locale,
+      name: value.name,
+      email: value.email,
+      phone: value.phone,
+      requestedDates: value.dates,
+      passengers: value.passengers,
+      message: value.message,
+    });
     return { id: result.insertId, publicId: leadPublicId, duplicate: false };
   });
 }
@@ -166,5 +177,30 @@ async function createLeadOnConnection(connection, value, source, idempotencyKey)
       value.passengers, value.message, value.landingPath, value.referrer, value.metadata ? JSON.stringify(value.metadata) : null, key]
   );
   await connection.execute('INSERT INTO lead_events (lead_id, event_type, to_status, actor) VALUES (?, ?, ?, ?)', [result.insertId, 'created', 'new', 'public']);
+  await enqueueLeadNotification(connection, result.insertId, {
+    publicId: leadPublicId,
+    source,
+    locale: value.locale,
+    name: value.name,
+    email: value.email,
+    phone: value.phone,
+    requestedDates: value.dates,
+    passengers: value.passengers,
+    message: value.message,
+    ...(source === 'airport_transfer' ? {
+      airportCode: value.airportCode,
+      arrivalDate: value.arrivalDate,
+      arrivalTime: value.arrivalTime,
+      flightNumber: value.flightNumber,
+      dropoff: value.dropoff,
+    } : {}),
+  });
   return { id: result.insertId, publicId: leadPublicId, duplicate: false };
+}
+
+async function enqueueLeadNotification(connection, leadId, payload) {
+  await connection.execute(
+    'INSERT INTO notification_outbox (event_type, lead_id, payload_json) VALUES (?, ?, ?)',
+    ['lead.created', leadId, JSON.stringify(payload)]
+  );
 }
