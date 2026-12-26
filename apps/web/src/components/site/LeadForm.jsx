@@ -23,7 +23,7 @@ function Field({ label, name, type = 'text', placeholder, required }) {
 	);
 }
 
-export function LeadForm({ compact = false, title, subtitle }) {
+export function LeadForm({ compact = false, title, subtitle, tourId, tourTitle }) {
 	const { toast } = useToast();
 	const lang = useLocale();
 	const CONFIG = getLeadFormConfig(lang);
@@ -42,7 +42,7 @@ export function LeadForm({ compact = false, title, subtitle }) {
 			const response = await fetch('/api/public/inquiries', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-				body: JSON.stringify({ ...data, locale: lang, consent: data.consent === 'on', landingPath: window.location.pathname }),
+				body: JSON.stringify({ ...data, locale: lang, consent: data.consent === 'on', landingPath: window.location.pathname, metadata: { tourId: tourId || null, tourTitle: tourTitle || null } }),
 			});
 			const result = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(result.error || 'We could not save your request. Please try again or contact us on WhatsApp.');

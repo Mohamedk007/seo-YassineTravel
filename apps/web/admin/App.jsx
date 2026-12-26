@@ -862,7 +862,7 @@ export function AdminApp() {
 						{index && view.type === 'content' ? (
 							<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
 						) : null}
-						{index && view.type === 'leads' ? <LeadsPage notify={notify} /> : null}
+						{index && view.type === 'leads' ? <LeadsPage notify={notify} canCreateBooking={permissionAllowed(session, 'bookings.write')} onCreateBooking={(lead) => navigate({ type: 'bookings', initialLead: lead })} /> : null}
 						{(view.type === 'calendar' || view.type === 'bookings') ? <OperationsPage
 							notify={notify}
 							canReadCalendar={permissionAllowed(session, 'calendar.read')}
@@ -870,6 +870,7 @@ export function AdminApp() {
 							canWrite={permissionAllowed(session, 'bookings.write')}
 							canOverride={permissionAllowed(session, 'bookings.override')}
 							initialMode={view.type === 'bookings' ? 'bookings' : 'calendar'}
+							initialLead={view.initialLead || null}
 						/> : null}
 						{index && view.type === 'customers' ? <CustomersPage notify={notify} /> : null}
 						{index && view.type === 'audit' ? <AuditPage /> : null}

@@ -51,11 +51,12 @@ export async function getLead(publicId) {
             l.email, l.phone, l.requested_dates AS requestedDates, l.passengers, l.message,
             l.landing_path AS landingPath, l.referrer, l.metadata_json AS metadata,
             l.consent_at AS consentAt, l.created_at AS createdAt, l.updated_at AS updatedAt,
-            l.assigned_to AS assignedTo,
+            l.assigned_to AS assignedTo, c.public_id AS customerPublicId,
             t.airport_code AS airportCode, t.arrival_date AS arrivalDate, t.arrival_time AS arrivalTime,
             t.flight_number AS flightNumber, t.passenger_count AS passengerCount,
             t.dropoff_location AS dropoff, t.notes AS transferNotes
        FROM leads l LEFT JOIN transfer_requests t ON t.lead_id = l.id
+       LEFT JOIN customers c ON c.id = l.customer_id
       WHERE l.public_id = ? AND l.deleted_at IS NULL LIMIT 1`, [publicId]
   );
   if (!rows.length) return null;

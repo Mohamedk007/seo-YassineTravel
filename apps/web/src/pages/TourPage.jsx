@@ -107,10 +107,10 @@ const COPY = {
 			requestQuote: 'Request a Quote',
 		},
 		bookingCard: {
-			heading: 'Ready to Book Your Adventure?',
-			subtitle: 'Secure your preferred travel date today with our local travel experts.',
+			heading: 'Plan Your Morocco Adventure',
+			subtitle: 'Share your preferred dates and our local travel experts will check availability with you.',
 			whyBookHeading: 'Why Book With Us?',
-			availability: 'Private tours have limited daily availability. Contact us to reserve your preferred date.',
+			availability: 'Sending this inquiry does not confirm a reservation. Our team will check availability with you before booking.',
 		},
 		mobileBar: {
 			whatsapp: 'WhatsApp',
@@ -169,10 +169,10 @@ const COPY = {
 			requestQuote: 'Demander un devis',
 		},
 		bookingCard: {
-			heading: 'Prêt à vivre votre aventure ?',
-			subtitle: 'Sécurisez dès aujourd\'hui la date de votre choix avec nos experts locaux du voyage.',
+			heading: 'Planifiez votre aventure au Maroc',
+			subtitle: 'Indiquez vos dates préférées et nos experts locaux vérifieront les disponibilités avec vous.',
 			whyBookHeading: 'Pourquoi réserver avec nous ?',
-			availability: 'Les circuits privés ont une disponibilité quotidienne limitée. Contactez-nous pour réserver votre date préférée.',
+			availability: 'L’envoi de cette demande ne confirme pas une réservation. Notre équipe vérifiera les disponibilités avec vous avant toute confirmation.',
 		},
 		mobileBar: {
 			whatsapp: 'WhatsApp',
@@ -513,7 +513,7 @@ export function TourDetail() {
 						</div>
 					</div>
 					<div>
-						<LeadForm compact title={copy.enquireTitle} subtitle={copy.enquireSubtitle} />
+						<LeadForm compact title={copy.enquireTitle} subtitle={copy.enquireSubtitle} tourId={tour.id} tourTitle={tour.title} />
 					</div>
 				</div>
 			</section>

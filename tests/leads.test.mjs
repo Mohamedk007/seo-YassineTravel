@@ -15,6 +15,20 @@ test('rejects missing consent and invalid passenger count', () => {
   assert.ok(result.errors.includes('Passenger count is invalid.'));
 });
 
+test('keeps tour inquiry context as lead metadata, not booking data', () => {
+  const result = validateLead({
+    name: 'Amina',
+    email: 'amina@example.com',
+    consent: true,
+    dates: 'Sometime in spring',
+    metadata: { tourId: 'imperial-cities-sahara', tourTitle: 'Morocco Tour' },
+  });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.value.metadata.tourId, 'imperial-cities-sahara');
+  assert.equal(result.value.dates, 'Sometime in spring');
+  assert.equal(Object.hasOwn(result.value, 'booking'), false);
+});
+
 test('requires airport and drop-off for transfers', () => {
   const result = validateTransfer({ name: 'Amina', consent: true, passengers: '2' });
   assert.ok(result.errors.includes('Airport is required.'));

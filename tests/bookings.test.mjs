@@ -26,6 +26,20 @@ test('booking validation accepts a date-only end-exclusive interval', () => {
   assert.equal(result.value.travelers[0].isPrimary, true);
 });
 
+test('booking form payload includes a required primary traveler and keeps inquiry status draft', () => {
+  const result = validateBookingInput({
+    ...base,
+    customerPublicId: 'customer-public-id',
+    leadPublicId: 'lead-public-id',
+    travelers: [{ fullName: 'Amina Example', email: 'amina@example.com', phone: '+212600000000', isPrimary: true }],
+  });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.value.status, 'draft');
+  assert.equal(result.value.customerPublicId, 'customer-public-id');
+  assert.equal(result.value.leadPublicId, 'lead-public-id');
+  assert.equal(result.value.travelers[0].isPrimary, true);
+});
+
 test('booking validation rejects invalid dates, reversed intervals, and invalid timezone', () => {
   const invalidDateResult = validateBookingInput({
     ...base,

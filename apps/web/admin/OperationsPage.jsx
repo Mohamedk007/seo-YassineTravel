@@ -37,7 +37,19 @@ function statusClass(status) {
 	return `adm-status adm-status-${String(status || '').replace(/[^a-z0-9-]/g, '')}`;
 }
 
-export function OperationsPage({ notify, canWrite = false, canOverride = false, canReadCalendar = true, canReadBookings = true, initialMode = 'calendar' }) {
+function leadMetadata(lead) {
+	const value = lead?.metadata;
+	if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+	if (typeof value !== 'string') return {};
+	try {
+		const parsed = JSON.parse(value);
+		return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+	} catch {
+		return {};
+	}
+}
+
+export function OperationsPage({ notify, canWrite = false, canOverride = false, canReadCalendar = true, canReadBookings = true, initialMode = 'calendar', initialLead = null }) {
 	const availableMode = initialMode === 'calendar' && !canReadCalendar ? 'bookings' : initialMode === 'bookings' && !canReadBookings ? 'calendar' : initialMode;
 	const today = useMemo(() => moroccoToday(), []);
 	const [mode, setMode] = useState(availableMode);
@@ -57,19 +69,26 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 	const [resourceJson, setResourceJson] = useState('[]');
 	const [resourceBusy, setResourceBusy] = useState(false);
 	const [resourceError, setResourceError] = useState(null);
-	const [form, setForm] = useState({
-		staticTourId: '',
-		startDate: today,
-		endDate: addDays(today, 1),
-		partySize: '1',
-		currency: 'EUR',
-		quotedTotal: '',
-		status: 'draft',
-		customerPublicId: '',
-		leadPublicId: '',
-		pickupLocation: '',
-		dropoffLocation: '',
-		notes: '',
+	const [form, setForm] = useState(() => {
+		const lead = initialLead?.lead;
+		const metadata = leadMetadata(lead);
+		return {
+			staticTourId: typeof metadata.tourId === 'string' ? metadata.tourId : '',
+			startDate: lead ? '' : today,
+			endDate: lead ? '' : addDays(today, 1),
+			partySize: String(lead?.passengers || lead?.passengerCount || 1),
+			currency: 'EUR',
+			quotedTotal: '',
+			status: 'draft',
+			customerPublicId: lead?.customerPublicId || '',
+			leadPublicId: lead?.publicId || '',
+			primaryTravelerName: lead?.fullName || '',
+			primaryTravelerEmail: lead?.email || '',
+			primaryTravelerPhone: lead?.phone || '',
+			pickupLocation: '',
+			dropoffLocation: '',
+			notes: '',
+		};
 	});
 
 	const load = useCallback(async () => {
@@ -128,6 +147,7 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 				...form,
 				partySize: Number(form.partySize),
 				quotedTotal: form.quotedTotal === '' ? null : Number(form.quotedTotal),
+				travelers: [{ fullName: form.primaryTravelerName, email: form.primaryTravelerEmail, phone: form.primaryTravelerPhone, isPrimary: true }],
 				idempotencyKey,
 				overrideReason: createOverride || undefined,
 			});
@@ -225,8 +245,8 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 						<div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Date range</th><th>Tour</th><th>Customer</th><th>Party</th><th>Status</th></tr></thead><tbody>{rows.map((row) => { const booking = row.booking || row; return <tr key={row.id || booking.publicId} onClick={() => openBooking(booking.publicId)}><td>{booking.startDate} → {booking.endDate}</td><td>{booking.staticTourId}</td><td>{booking.customerName || '—'}</td><td>{booking.partySize}</td><td><span className={statusClass(booking.status)}>{booking.status}</span></td></tr>; })}</tbody></table>{rows.length === 0 ? <p className="adm-muted adm-pad">No bookings match this range.</p> : null}</div><div className="adm-operation-pagination" aria-label={`${title} pages`}><span className="adm-muted adm-small">{data.total || 0} records · Page {data.page || filters.page} of {totalPages}</span><div><button className="adm-btn adm-btn-small" type="button" onClick={() => updateFilter('page', Math.max(1, filters.page - 1))} disabled={busy || filters.page <= 1}>Previous</button><button className="adm-btn adm-btn-small" type="button" onClick={() => updateFilter('page', Math.min(totalPages, filters.page + 1))} disabled={busy || filters.page >= totalPages}>Next</button></div></div></> : <p className="adm-muted adm-pad">Loading operations...</p>}
 
 					{canWrite ? <form className="adm-card adm-operation-form" onSubmit={create}>
-						<h3>Create booking</h3>
-						<p className="adm-muted adm-small">Create a draft or provisional hold. Confirmation remains subject to the server-side availability check.</p>
+						<h3>{initialLead ? 'Create booking from inquiry' : 'Create booking'}</h3>
+						<p className="adm-muted adm-small">This creates a draft or provisional booking; it does not confirm the reservation. Enter exact dates and a primary traveler. Provisional holds still require server-side availability validation.</p>
 						<div className="adm-operation-form-grid">
 							<label className="adm-label">Tour<select className="adm-input" required value={form.staticTourId} onChange={(event) => updateForm('staticTourId', event.target.value)}><option value="">Select a tour</option>{products.filter((product) => product.active).map((product) => <option key={product.staticTourId} value={product.staticTourId}>{product.staticTourId}</option>)}</select></label>
 							<label className="adm-label">Status<select className="adm-input" value={form.status} onChange={(event) => updateForm('status', event.target.value)}><option value="draft">draft</option><option value="provisional">provisional hold</option></select></label>
@@ -234,6 +254,9 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 							<label className="adm-label">End date (exclusive)<input className="adm-input" required type="date" value={form.endDate} onChange={(event) => updateForm('endDate', event.target.value)} /></label>
 							<label className="adm-label">Party size<input className="adm-input" required min="1" max="200" type="number" value={form.partySize} onChange={(event) => updateForm('partySize', event.target.value)} /></label>
 							<label className="adm-label">Quoted total (EUR)<input className="adm-input" min="0" step="0.01" type="number" value={form.quotedTotal} onChange={(event) => updateForm('quotedTotal', event.target.value)} /></label>
+							<label className="adm-label">Primary traveler name<input className="adm-input" required maxLength="160" value={form.primaryTravelerName} onChange={(event) => updateForm('primaryTravelerName', event.target.value)} /></label>
+							<label className="adm-label">Primary traveler email<input className="adm-input" type="email" maxLength="254" value={form.primaryTravelerEmail} onChange={(event) => updateForm('primaryTravelerEmail', event.target.value)} /></label>
+							<label className="adm-label">Primary traveler phone<input className="adm-input" maxLength="40" value={form.primaryTravelerPhone} onChange={(event) => updateForm('primaryTravelerPhone', event.target.value)} /></label>
 							<label className="adm-label">Customer public ID<input className="adm-input" value={form.customerPublicId} onChange={(event) => updateForm('customerPublicId', event.target.value)} /></label>
 							<label className="adm-label">Lead public ID<input className="adm-input" value={form.leadPublicId} onChange={(event) => updateForm('leadPublicId', event.target.value)} /></label>
 							<label className="adm-label">Pickup location<input className="adm-input" value={form.pickupLocation} onChange={(event) => updateForm('pickupLocation', event.target.value)} /></label>

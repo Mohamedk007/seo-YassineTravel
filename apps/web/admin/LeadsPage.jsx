@@ -12,7 +12,7 @@ function date(value) {
   return new Date(value).toLocaleString();
 }
 
-export function LeadsPage({ notify }) {
+export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking }) {
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [filters, setFilters] = useState({ status: '', search: '', page: 1 });
@@ -126,6 +126,7 @@ export function LeadsPage({ notify }) {
           <dl className="adm-lead-meta"><dt>Email</dt><dd>{selected.lead.email || '—'}</dd><dt>Phone</dt><dd>{selected.lead.phone || '—'}</dd><dt>Source</dt><dd>{selected.lead.source}</dd><dt>Received</dt><dd>{date(selected.lead.createdAt)}</dd><dt>Dates</dt><dd>{selected.lead.requestedDates || '—'}</dd><dt>Passengers</dt><dd>{selected.lead.passengers || selected.lead.passengerCount || '—'}</dd></dl>
           {selected.lead.airportCode ? <div className="adm-lead-message"><strong>Transfer</strong><p>{selected.lead.airportCode} → {selected.lead.dropoff}<br />{selected.lead.arrivalDate || 'Date not given'} {selected.lead.arrivalTime || ''}</p></div> : null}
           <div className="adm-lead-message"><strong>Message</strong><p>{selected.lead.message || 'No message.'}</p></div>
+          {canCreateBooking && selected.lead.source !== 'airport_transfer' ? <div className="adm-lead-message"><strong>Convert to operations</strong><p>This inquiry is not a reservation. Create a draft booking after confirming tour dates and traveler details.</p><button className="adm-btn adm-btn-primary" type="button" onClick={() => onCreateBooking?.(selected)}>Create draft booking</button></div> : null}
           <h4>Activity</h4><div className="adm-lead-events">{selected.events.map((event, index) => <div key={`${event.createdAt}-${index}`}><strong>{event.eventType.replaceAll('_', ' ')}</strong><span>{event.note || event.toStatus || ''}</span><small>{date(event.createdAt)} · {event.actor || 'system'}</small></div>)}</div>
           <form onSubmit={saveNote}><label className="adm-label" htmlFor="lead-note">Add internal note</label><textarea id="lead-note" className="adm-input adm-textarea" rows="3" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Follow-up, quote details, next action…" /><button className="adm-btn adm-btn-primary" type="submit" disabled={!note.trim()}>Save note</button></form>
         </aside> : null}

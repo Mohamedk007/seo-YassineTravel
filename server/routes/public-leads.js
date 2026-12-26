@@ -34,6 +34,8 @@ function metadata(req, body) {
     landingPath: body.landingPath || req.get('referer') || null,
     referrer: req.get('referer') || null,
     metadata: {
+      tourId: typeof body.metadata?.tourId === 'string' ? body.metadata.tourId.trim().slice(0, 120) : null,
+      tourTitle: typeof body.metadata?.tourTitle === 'string' ? body.metadata.tourTitle.trim().slice(0, 200) : null,
       userAgent: req.get('user-agent')?.slice(0, 300) || null,
     },
   };
