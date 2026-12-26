@@ -92,6 +92,47 @@ function TodayPage({ session, navigate }) {
 	</div>;
 }
 
+function FleetPage({ canWrite = false }) {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState('');
+	const [busyId, setBusyId] = useState('');
+	const load = useCallback(async () => {
+		try { setData(await api.listFleet()); setError(''); }
+		catch (err) { setError(err.message); }
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	const edit = async (vehicle, field, value) => {
+		setBusyId(vehicle.publicId);
+		setError('');
+		try {
+			await api.updateFleetVehicle(vehicle.publicId, { [field]: value });
+			await load();
+		} catch (err) { setError(err.message); }
+		finally { setBusyId(''); }
+	};
+	const formatInsurance = (vehicle) => {
+		if (!vehicle.insuranceExpiresOn) return 'Non renseignée';
+		const formatted = new Date(`${vehicle.insuranceExpiresOn}T12:00:00Z`).toLocaleDateString('fr-FR');
+		const label = vehicle.insuranceState === 'expired' ? 'Expirée' : vehicle.insuranceState === 'expiring' ? 'À renouveler bientôt' : 'Valide';
+		return `${label} · ${formatted}`;
+	};
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Flotte</h2><p className="adm-muted adm-small">{data ? `${data.total} véhicules enregistrés` : 'Registre des véhicules et échéances d’assurance'}</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		{error ? <div className="adm-alert adm-alert-error"><strong>{error}</strong><button className="adm-btn adm-btn-small" type="button" onClick={load}>Réessayer</button></div> : null}
+		{!data && !error ? <p className="adm-muted adm-pad">Chargement de la flotte…</p> : null}
+		{data?.vehicles.length === 0 ? <p className="adm-muted adm-pad">Aucun véhicule enregistré.</p> : null}
+		{data?.vehicles.length ? <div className="adm-card adm-table-scroll"><table className="adm-table adm-fleet-table"><thead><tr><th>Code</th><th>Marque</th><th>Immatriculation</th><th>Places</th><th>Année</th><th>Chauffeur habituel</th><th>Statut</th><th>Km actuel</th><th>Assurance</th></tr></thead><tbody>
+			{data.vehicles.map((vehicle) => <tr key={vehicle.publicId}>
+				<td>{vehicle.sourceCode}</td><td>{vehicle.make}</td><td><strong>{vehicle.registration}</strong></td><td>{vehicle.passengerCapacity}</td><td>{vehicle.modelYear}</td>
+				<td>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Chauffeur habituel ${vehicle.registration}`} defaultValue={vehicle.usualDriver || ''} placeholder="Non renseigné" onBlur={(event) => { const value = event.target.value.trim() || null; if (value !== (vehicle.usualDriver || null)) edit(vehicle, 'usualDriver', value); }} /> : vehicle.usualDriver || 'Non renseigné'}</td>
+				<td>{canWrite ? <select className="adm-input adm-fleet-input" aria-label={`Statut ${vehicle.registration}`} value={vehicle.status} disabled={busyId === vehicle.publicId} onChange={(event) => edit(vehicle, 'status', event.target.value)}><option value="active">Actif</option><option value="maintenance">En maintenance</option><option value="inactive">Inactif</option></select> : vehicle.status === 'active' ? 'Actif' : vehicle.status === 'maintenance' ? 'En maintenance' : 'Inactif'}</td>
+				<td>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Kilométrage ${vehicle.registration}`} type="number" min="0" step="1" defaultValue={vehicle.odometerKm ?? ''} placeholder="Non renseigné" onBlur={(event) => { const value = event.target.value === '' ? null : Number(event.target.value); if (value !== vehicle.odometerKm) edit(vehicle, 'odometerKm', value); }} /> : vehicle.odometerKm == null ? 'Non renseigné' : new Intl.NumberFormat('fr-FR').format(vehicle.odometerKm)}</td>
+				<td><span className={`adm-fleet-insurance adm-fleet-insurance-${vehicle.insuranceState}`}>{formatInsurance(vehicle)}</span>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Échéance assurance ${vehicle.registration}`} type="date" value={vehicle.insuranceExpiresOn || ''} disabled={busyId === vehicle.publicId} onChange={(event) => edit(vehicle, 'insuranceExpiresOn', event.target.value || null)} /> : null}</td>
+			</tr>)}
+		</tbody></table></div> : null}
+	</div>;
+}
+
 function CustomersPage({ notify, initialPublicId = '' }) {
 	const [data, setData] = useState(null);
 	const [selected, setSelected] = useState(null);
@@ -906,9 +947,10 @@ export function AdminApp() {
 {permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>
 								Clients
 							</button> : null}
-							{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>
-								Journal
+							{permissionAllowed(session, 'fleet.read') ? <button type="button" className={view.type === 'fleet' ? 'is-active' : ''} onClick={() => navigate({ type: 'fleet' })}>
+								Flotte
 							</button> : null}
+								{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>Journal</button> : null}
 							{permissionAllowed(session, 'admin.tools') ? <>
 								<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
 									Médiathèque
@@ -946,7 +988,8 @@ export function AdminApp() {
 							initialBookingPublicId={view.publicId || ''}
 						/> : null}
 						{index && view.type === 'customers' ? <CustomersPage notify={notify} initialPublicId={view.publicId || ''} /> : null}
-						{index && view.type === 'audit' ? <AuditPage /> : null}
+						{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
+							{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
 					</main>

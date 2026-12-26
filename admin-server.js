@@ -31,6 +31,7 @@ import { createBooking, getBooking, listBookings, replaceBookingResources, updat
 import { listCalendarEvents } from "./server/modules/calendar.js";
 import { getAdminDashboard } from "./server/modules/admin-dashboard.js";
 import { searchAdminRecords } from "./server/modules/admin-search.js";
+import { listFleetVehicles, updateFleetVehicle } from "./server/modules/fleet.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -944,6 +945,32 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       console.error("[admin] global search failed:", error.message);
       res.status(503).json({ error: "La recherche est temporairement indisponible." });
+    }
+  });
+
+  api.get("/fleet", requirePermission('fleet.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La flotte est indisponible jusqu’à la configuration de la base de données." });
+    try {
+      res.json(await listFleetVehicles());
+    } catch (error) {
+      console.error("[admin] fleet list failed:", error.message);
+      res.status(503).json({ error: "La flotte est temporairement indisponible. Vérifiez que la migration 007 a été appliquée." });
+    }
+  });
+
+  api.patch("/fleet/:publicId", requirePermission('fleet.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La flotte est indisponible jusqu’à la configuration de la base de données." });
+    try {
+      const vehicle = await updateFleetVehicle(req.params.publicId, req.body);
+      if (!vehicle) return res.status(404).json({ error: "Véhicule introuvable." });
+      await audit(req, 'fleet.vehicle_updated', 'fleet_vehicle', vehicle.publicId, {
+        fields: Object.keys(req.body || {}).filter((key) => ['usualDriver', 'status', 'odometerKm', 'insuranceExpiresOn'].includes(key)),
+      });
+      res.json(vehicle);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] fleet update failed:", error.message);
+      res.status(503).json({ error: "La fiche véhicule n’a pas pu être mise à jour." });
     }
   });
 

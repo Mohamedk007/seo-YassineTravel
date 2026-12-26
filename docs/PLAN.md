@@ -106,7 +106,9 @@ Navigation courte, avec libellés métier clairs et actions principales visibles
 - Corrigé : les identifiants de recherche sont transmis aux écrans Demandes, Clients et Réservations pour ouvrir le bon enregistrement.
 - Corrigé : la navigation mobile ne monopolise plus la moitié de l’écran; elle devient compacte et défilante horizontalement, avec pagination et listes utilisables au toucher.
 - Vérifié : aucune route d’administration n’est publique par défaut; la session signée, la permission et le garde CSRF restent appliqués aux actions concernées.
-- Non terminé : les données de paiements/impayés et de flotte/documents véhicules n’existent pas dans le schéma actuel; elles ne peuvent donc pas être affichées comme chiffres réels.
+- Non terminé : les données de paiements/impayés n’existent pas dans le schéma actuel; elles ne peuvent donc pas être affichées comme chiffres réels.
+- La flotte réelle est maintenant préparée par la migration manuelle `007_fleet_registry.sql` : huit véhicules, V05/V07 fusionnés selon confirmation, champs inconnus conservés en `NULL`. L’écran Flotte et ses routes sont protégés par `fleet.read`/`fleet.write`; V02 conserve son échéance du 4 décembre 2026 et apparaît expiré à la date du 27 décembre 2026.
+- **Prérequis d’affichage :** appliquer explicitement la migration `007` dans l’environnement voulu via la procédure de migration vérifiée; aucune migration n’est exécutée au démarrage ni appliquée en production par ce changement.
 - Non terminé : une capture Playwright ou un test manuel sur appareils réels n’a pas été exécuté dans cette revue; le CSS responsive a été inspecté et compilé, mais cela ne remplace pas un contrôle tactile.
 - Non terminé : plusieurs écrans opérationnels hérités contiennent encore du texte anglais; le shell « Aujourd’hui » est en français, mais la traduction complète de l’admin reste un jalon séparé.
 

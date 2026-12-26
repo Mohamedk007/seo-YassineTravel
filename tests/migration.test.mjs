@@ -5,6 +5,7 @@ import path from 'node:path';
 
 const migrationPath = path.join(process.cwd(), 'server', 'migrations', '004_platform_foundation.sql');
 const operationsMigrationPath = path.join(process.cwd(), 'server', 'migrations', '005_operations_foundation.sql');
+const fleetMigrationPath = path.join(process.cwd(), 'server', 'migrations', '007_fleet_registry.sql');
 
 function splitSqlStatements(sql) {
   const statements = [];
@@ -36,6 +37,18 @@ test('platform migration keeps each prepared statement intact', async () => {
   assert.ok(statements.some((statement) => statement.includes('PREPARE stmt FROM @sql')));
   assert.ok(statements.some((statement) => statement.includes('EXECUTE stmt')));
   assert.ok(statements.every((statement) => !statement.startsWith('EXECUTE stmt')) || statements.length > 0);
+});
+
+test('fleet migration seeds eight unique registrations and keeps V05/V07 merged', async () => {
+  const sql = await readFile(fleetMigrationPath, 'utf8');
+  const statements = splitSqlStatements(sql);
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS fleet_vehicles')));
+  assert.ok(statements.some((statement) => statement.includes('fleet_vehicles_registration_uq')));
+  const insert = statements.find((statement) => statement.includes('INSERT IGNORE INTO fleet_vehicles'));
+  assert.ok(insert);
+  assert.equal((insert.match(/'f100000000000000000000000000000[0-9]'/g) || []).length, 8);
+  assert.match(insert, /'V05\/V07', 'Renault', '11370-A-22', 7, 2026, NULL, 'active', NULL, NULL/);
+  assert.match(insert, /'2026-12-04'/);
 });
 
 test('operations migration keeps table dependencies and booking invariants intact', async () => {

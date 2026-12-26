@@ -64,6 +64,8 @@ export const api = {
 	gitStatus: () => request('GET', '/git/status'),
 	listDashboard: () => request('GET', '/dashboard'),
 	search: (params = {}) => request('GET', `/search${queryString(params)}`),
+	listFleet: () => request('GET', '/fleet'),
+	updateFleetVehicle: (publicId, body) => request('PATCH', `/fleet/${encodeURIComponent(publicId)}`, body),
 	listLeads: (params = {}) => request('GET', `/leads${queryString(params)}`),
 	listNotifications: (params = {}) => request('GET', `/notifications/outbox${queryString(params)}`),
 	getLead: (publicId) => request('GET', `/leads/${encodeURIComponent(publicId)}`),

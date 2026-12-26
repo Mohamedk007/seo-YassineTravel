@@ -103,9 +103,13 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal(dashboardUnauthenticated.status, 401);
     const searchUnauthenticated = await request('/search?search=test');
     assert.equal(searchUnauthenticated.status, 401);
+    assert.equal((await request('/fleet')).status, 401);
+    assert.equal((await request('/fleet/vehicle-id', { method: 'PATCH', headers: { 'X-Admin-Request': '1' } })).status, 401);
 
     const forbiddenRole = await request('/bookings', { role: 'accounting' });
     assert.equal(forbiddenRole.status, 403);
+    assert.equal((await request('/fleet', { role: 'accounting' })).status, 403);
+    assert.equal((await request('/fleet/vehicle-id', { role: 'accounting', method: 'PATCH' })).status, 403);
 
     const accountingDashboard = await request('/dashboard', { role: 'accounting' });
     assert.equal(accountingDashboard.status, 503);
