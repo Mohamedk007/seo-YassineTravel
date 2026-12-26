@@ -49,7 +49,7 @@ function leadMetadata(lead) {
 	}
 }
 
-export function OperationsPage({ notify, canWrite = false, canOverride = false, canReadCalendar = true, canReadBookings = true, initialMode = 'calendar', initialLead = null }) {
+export function OperationsPage({ notify, canWrite = false, canOverride = false, canReadCalendar = true, canReadBookings = true, initialMode = 'calendar', initialLead = null, initialBookingPublicId = '' }) {
 	const availableMode = initialMode === 'calendar' && !canReadCalendar ? 'bookings' : initialMode === 'bookings' && !canReadBookings ? 'calendar' : initialMode;
 	const today = useMemo(() => moroccoToday(), []);
 	const [mode, setMode] = useState(availableMode);
@@ -111,6 +111,10 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 	useEffect(() => {
 		load();
 	}, [load]);
+
+	useEffect(() => {
+		if (initialBookingPublicId) openBooking(initialBookingPublicId);
+	}, [initialBookingPublicId]);
 
 	const rows = mode === 'calendar' ? data?.events || [] : data?.bookings || [];
 	const title = mode === 'calendar' ? 'Operations calendar' : 'Bookings';

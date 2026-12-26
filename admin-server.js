@@ -29,6 +29,8 @@ import { listNotificationOutbox } from "./server/modules/admin-notifications.js"
 import { listTourProducts } from "./server/modules/catalog.js";
 import { createBooking, getBooking, listBookings, replaceBookingResources, updateBookingStatus } from "./server/modules/bookings.js";
 import { listCalendarEvents } from "./server/modules/calendar.js";
+import { getAdminDashboard } from "./server/modules/admin-dashboard.js";
+import { searchAdminRecords } from "./server/modules/admin-search.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -705,6 +707,16 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     };
   }
 
+  function requireAnyPermission(permissions) {
+    return (req, res, next) => {
+      if (!permissions.some((permission) => hasPermission(req.adminRole, permission))) {
+        res.status(403).json({ error: "You do not have permission for this action." });
+        return;
+      }
+      next();
+    };
+  }
+
   async function audit(req, action, entityType, entityId, metadata) {
     if (!isDatabaseConfigured()) return;
     try {
@@ -911,6 +923,27 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       console.error("[admin] operational catalog list failed:", error.message);
       res.status(503).json({ error: "The operational tour catalog is temporarily unavailable." });
+    }
+  });
+
+  api.get("/dashboard", requireAnyPermission(['leads.read', 'bookings.read', 'calendar.read', 'customers.read', 'finance.read', 'fleet.read', 'reports.read']), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Le tableau de bord est indisponible jusqu’à la configuration de DATABASE_URL." });
+    try {
+      const permissions = permissionsForRole(req.adminRole);
+      res.json(await getAdminDashboard({ permissions }));
+    } catch (error) {
+      console.error("[admin] dashboard failed:", error.message);
+      res.status(503).json({ error: "Le tableau de bord est temporairement indisponible." });
+    }
+  });
+
+  api.get("/search", requireAnyPermission(['leads.read', 'bookings.read', 'customers.read', 'finance.read', 'reports.read']), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La recherche est indisponible jusqu’à la configuration de DATABASE_URL." });
+    try {
+      res.json(await searchAdminRecords({ ...req.query, permissions: permissionsForRole(req.adminRole) }));
+    } catch (error) {
+      console.error("[admin] global search failed:", error.message);
+      res.status(503).json({ error: "La recherche est temporairement indisponible." });
     }
   });
 

@@ -62,6 +62,8 @@ export const api = {
 	importContent: (data) => request('POST', '/import', data),
 	gitPush: (message) => request('POST', '/git/push', { message }),
 	gitStatus: () => request('GET', '/git/status'),
+	listDashboard: () => request('GET', '/dashboard'),
+	search: (params = {}) => request('GET', `/search${queryString(params)}`),
 	listLeads: (params = {}) => request('GET', `/leads${queryString(params)}`),
 	listNotifications: (params = {}) => request('GET', `/notifications/outbox${queryString(params)}`),
 	getLead: (publicId) => request('GET', `/leads/${encodeURIComponent(publicId)}`),

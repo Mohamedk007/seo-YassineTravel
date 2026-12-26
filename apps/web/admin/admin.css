@@ -1091,33 +1091,151 @@ h4 {
 	color: var(--adm-muted);
 }
 
-/* Responsive -------------------------------------------------------------- */
 
-@media (max-width: 960px) {
-	.adm-shell {
-		grid-template-columns: 1fr;
-	}
+/* Atlas clair / centre de contrôle ----------------------------------------- */
+:root {
+	--adm-bg: #f7f5f1;
+	--adm-panel: #fffdf9;
+	--adm-line: #e8e1d7;
+	--adm-accent: #b5651d;
+	--adm-accent-soft: #fbede0;
+	--adm-radius: 12px;
+}
 
-	.adm-sidebar {
-		position: static;
-		height: auto;
-		max-height: 50vh;
-	}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+	outline: 3px solid rgba(181, 101, 29, 0.35);
+	outline-offset: 2px;
+}
 
-	.adm-split {
-		grid-template-columns: 1fr;
-	}
+.adm-eyebrow {
+	margin: 0 0 5px;
+	color: var(--adm-accent);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
 
-	.adm-split-list {
-		position: static;
-		max-height: 320px;
-	}
+.adm-today-hero {
+	padding: 4px 0 18px;
+}
 
-	.adm-toolbar {
-		flex-direction: column;
-	}
+.adm-search-box {
+	position: relative;
+	z-index: 3;
+	max-width: 720px;
+	margin: 0 0 18px;
+	padding: 14px;
+	background: var(--adm-panel);
+	border: 1px solid var(--adm-line);
+	border-radius: var(--adm-radius);
+	box-shadow: 0 6px 20px rgba(67, 45, 28, 0.05);
+}
 
-	.adm-main {
-		padding: 16px;
+.adm-search-input {
+	font-size: 16px;
+	padding: 12px 14px;
+}
+
+.adm-search-results {
+	position: absolute;
+	left: 14px;
+	right: 14px;
+	top: calc(100% - 5px);
+	padding: 6px;
+	background: var(--adm-panel);
+	border: 1px solid var(--adm-line);
+	border-radius: 0 0 var(--adm-radius) var(--adm-radius);
+	box-shadow: 0 14px 28px rgba(67, 45, 28, 0.14);
+}
+
+.adm-search-results button {
+	display: grid;
+	grid-template-columns: 90px 1fr;
+	gap: 2px 10px;
+	width: 100%;
+	padding: 10px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+}
+
+.adm-search-results button:hover { background: var(--adm-accent-soft); }
+.adm-search-results button span:last-child { grid-column: 2; color: var(--adm-muted); font-size: 12px; }
+.adm-search-type { grid-row: span 2; color: var(--adm-accent); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+
+.adm-today-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+}
+
+.adm-today-section {
+	min-width: 0;
+	padding: 18px;
+	background: var(--adm-panel);
+	border: 1px solid var(--adm-line);
+	border-radius: var(--adm-radius);
+	box-shadow: 0 4px 16px rgba(67, 45, 28, 0.035);
+}
+
+.adm-today-section-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.adm-today-section h3 { font-size: 17px; }
+.adm-today-list { list-style: none; margin: 0; padding: 0; }
+.adm-today-item + .adm-today-item { border-top: 1px solid var(--adm-line); }
+.adm-today-item button { display: grid; gap: 3px; width: 100%; padding: 11px 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.adm-today-item button:hover strong { color: var(--adm-accent); }
+.adm-today-item span, .adm-today-item small { color: var(--adm-muted); }
+.adm-today-item small { font-size: 11px; }
+.adm-state { padding: 14px 0 4px; }
+.adm-state-warning { padding: 12px; border-radius: 8px; background: #fff7e6; color: #7a5200; font-size: 13px; }
+
+@media (max-width: 700px) {
+	.adm-today-grid { grid-template-columns: 1fr; }
+	.adm-today-section { padding: 15px; }
+	.adm-search-results { position: static; margin-top: 8px; box-shadow: none; }
+	.adm-search-results button { grid-template-columns: 78px 1fr; }
+}
+
+@media (max-width: 640px) {
+	.adm-sidebar { max-height: none; }
+	.adm-sidebar nav {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		overflow-y: hidden;
+		padding: 8px 10px 12px;
+		-webkit-overflow-scrolling: touch;
 	}
+	.adm-sidebar nav > button,
+	.adm-nav-section,
+	.adm-nav-section > button {
+		flex: 0 0 auto;
+	}
+	.adm-sidebar nav > button,
+	.adm-nav-section > button {
+		min-height: 44px;
+		white-space: nowrap;
+	}
+	.adm-nav-section {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.adm-nav-section h4,
+	.adm-nav-label { display: none; }
+	.adm-nav-item { padding: 0; }
+	.adm-sidebar-foot { flex-wrap: wrap; gap: 8px; }
+	.adm-table-scroll,
+	.adm-lead-table-wrap,
+	.adm-operation-layout > div { overflow-x: auto; }
+	.adm-table { min-width: 560px; }
+	.adm-pagination,
+	.adm-operation-pagination { flex-wrap: wrap; justify-content: center; }
 }

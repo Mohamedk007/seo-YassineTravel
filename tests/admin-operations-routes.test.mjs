@@ -99,8 +99,18 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     const unauthenticated = await request('/bookings');
     assert.equal(unauthenticated.status, 401);
 
+    const dashboardUnauthenticated = await request('/dashboard');
+    assert.equal(dashboardUnauthenticated.status, 401);
+    const searchUnauthenticated = await request('/search?search=test');
+    assert.equal(searchUnauthenticated.status, 401);
+
     const forbiddenRole = await request('/bookings', { role: 'accounting' });
     assert.equal(forbiddenRole.status, 403);
+
+    const accountingDashboard = await request('/dashboard', { role: 'accounting' });
+    assert.equal(accountingDashboard.status, 503);
+    const accountingSearch = await request('/search?search=test', { role: 'accounting' });
+    assert.equal(accountingSearch.status, 503);
 
     const unavailable = await request('/bookings', { role: 'operations' });
     assert.equal(unavailable.status, 503);
@@ -148,6 +158,8 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     originalExecute = pool.execute;
     originalGetConnection = pool.getConnection;
     const publicLeadStatements = [];
+    const searchStatements = [];
+    const searchValues = [];
     const fakeConnection = {
       beginTransaction: async () => {},
       commit: async () => {},
@@ -169,7 +181,12 @@ test('admin operational routes enforce session, permission, CSRF, and validation
         throw new Error(`Unexpected transaction query in route test: ${sql}`);
       },
     };
-    pool.execute = async (sql) => {
+    pool.execute = async (sql, values = []) => {
+      if (sql.includes('SELECT * FROM (')) {
+        searchStatements.push(sql);
+        searchValues.push(values);
+        return [[], []];
+      }
       if (sql.includes('FROM tour_products')) return [[], []];
       if (sql.includes('FROM bookings b') && sql.includes('WHERE b.public_id = ?')) return [[], []];
       throw new Error(`Unexpected pool query in route test: ${sql}`);
@@ -232,6 +249,12 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     } finally {
       await new Promise((resolve) => inquiryServer.close(resolve));
     }
+
+    const accountingSearchAvailable = await request('/search?search=guest&limit=999', { role: 'accounting' });
+    assert.equal(accountingSearchAvailable.status, 200);
+    assert.equal(searchStatements.length, 1);
+    assert.doesNotMatch(searchStatements[0], /FROM leads|FROM bookings/);
+    assert.equal(searchValues[0].at(-1), 50);
 
     const emptyCatalog = await request('/catalog/tours', { role: 'operations' });
     assert.equal(emptyCatalog.status, 200);

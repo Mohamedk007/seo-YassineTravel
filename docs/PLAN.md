@@ -88,7 +88,28 @@ Navigation courte, avec libellés métier clairs et actions principales visibles
 - Rapports par rôle, exports minimaux, journal consultable, procédure de restauration périodiquement répétée; améliorer accessibilité mobile et mesurer les performances publiques et conversions.
 - **Acceptation :** un compte de vente ne voit pas les rapports financiers non autorisés; le propriétaire filtre un rapport par période; la restauration de test est refaite et documentée; un contrôle téléphone permet de compléter les parcours EN et FR au clavier et au tactile.
 
-## Décisions à prendre (recommandations)
+### 2 — Centre de contrôle staff et système visuel (en cours, vérifié localement)
+
+- La direction visuelle retenue est **Atlas clair** : surfaces claires, accent terracotta, cartes sobres, actions visibles et focus clavier.
+- La navigation staff expose « Aujourd’hui », les demandes, les clients, les opérations, les réservations, le journal et les outils selon les permissions du compte.
+- « Aujourd’hui » lit uniquement les demandes et réservations présentes dans MySQL. Les paiements et documents véhicules sont affichés comme **non configurés**, car les tables correspondantes n’existent pas encore.
+- La recherche globale couvre uniquement les types autorisés par le rôle : demandes, clients et/ou réservations. Le serveur applique cette restriction; l’interface n’est pas une frontière de sécurité.
+- Les résultats de recherche ouvrent directement la demande, le client ou la réservation concerné lorsque l’identifiant public est fourni.
+- Les états de chargement, erreur, nouvelle tentative, liste vide et donnée indisponible sont présents. Les contrôles importants restent utilisables au clavier.
+- Sur petit écran, la navigation devient une barre horizontale défilante, les grilles passent en une colonne et les tableaux restent accessibles dans leur conteneur de défilement.
+- **Acceptation locale :** les tests de routes vérifient session, permissions, CSRF, base indisponible et recherche bornée; `npm test`, `npm run lint`, `npm run build` et `git diff --check` doivent rester verts. Le contrôle visuel réel sur téléphone et les données de production restent à faire manuellement.
+
+### 2.1 — Résultats de la revue sceptique (26 décembre 2026)
+
+- Corrigé : le tableau de bord et la recherche n’exigent plus arbitrairement `leads.read`; ils acceptent un rôle disposant d’au moins une permission métier pertinente.
+- Corrigé : les résultats globaux sont filtrés côté serveur selon les permissions réelles du rôle; un compte comptable ne reçoit pas des leads ou réservations non autorisés.
+- Corrigé : les identifiants de recherche sont transmis aux écrans Demandes, Clients et Réservations pour ouvrir le bon enregistrement.
+- Corrigé : la navigation mobile ne monopolise plus la moitié de l’écran; elle devient compacte et défilante horizontalement, avec pagination et listes utilisables au toucher.
+- Vérifié : aucune route d’administration n’est publique par défaut; la session signée, la permission et le garde CSRF restent appliqués aux actions concernées.
+- Non terminé : les données de paiements/impayés et de flotte/documents véhicules n’existent pas dans le schéma actuel; elles ne peuvent donc pas être affichées comme chiffres réels.
+- Non terminé : une capture Playwright ou un test manuel sur appareils réels n’a pas été exécuté dans cette revue; le CSS responsive a été inspecté et compilé, mais cela ne remplace pas un contrôle tactile.
+- Non terminé : plusieurs écrans opérationnels hérités contiennent encore du texte anglais; le shell « Aujourd’hui » est en français, mais la traduction complète de l’admin reste un jalon séparé.
+
 
 1. **Base de données :** garder MySQL maintenant (recommandé), et ne réévaluer PostgreSQL qu’après vérification de l’hébergement et du besoin réel.
 2. **Langues :** garder anglais et français pour le lancement (recommandé); n’ajouter une langue que si quelqu’un peut maintenir les traductions.

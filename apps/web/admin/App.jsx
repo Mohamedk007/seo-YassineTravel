@@ -24,7 +24,75 @@ function permissionAllowed(session, permission) {
 	return session.permissions?.includes('*') || session.permissions?.includes(permission);
 }
 
-function CustomersPage({ notify }) {
+const NAV_LABELS = {
+	dashboard: 'Aujourd’hui',
+	leads: 'Demandes',
+	customers: 'Clients',
+	calendar: 'Calendrier',
+	bookings: 'Réservations',
+	audit: 'Journal',
+	media: 'Médiathèque',
+	backups: 'Sauvegardes',
+};
+
+function formatDashboardDate(value) {
+	if (!value) return '—';
+	try { return new Date(`${String(value).slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); }
+	catch { return String(value); }
+}
+
+function DashboardSection({ title, description, state, onOpen, renderItem, emptyMessage }) {
+	return <section className="adm-today-section">
+		<div className="adm-today-section-head"><div><h3>{title}</h3><p className="adm-muted adm-small">{description}</p></div>{state?.available && state.total > state.items.length ? <button className="adm-link" type="button" onClick={onOpen}>Voir tout</button> : null}</div>
+		{!state ? <p className="adm-muted adm-state">Chargement…</p> : null}
+		{state && !state.available ? <div className="adm-state adm-state-warning">{state.reason}</div> : null}
+		{state?.available && state.items.length === 0 ? <p className="adm-muted adm-state">{emptyMessage}</p> : null}
+		{state?.available && state.items.length > 0 ? <ul className="adm-today-list">{state.items.map(renderItem)}</ul> : null}
+	</section>;
+}
+
+function TodayPage({ session, navigate }) {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState('');
+	const [search, setSearch] = useState('');
+	const [results, setResults] = useState(null);
+	const [searchError, setSearchError] = useState('');
+	const load = useCallback(async () => {
+		setError('');
+		try { setData(await api.listDashboard()); }
+		catch (err) { setError(err.message); }
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	useEffect(() => {
+		if (!search.trim()) { setResults(null); setSearchError(''); return undefined; }
+		const timer = setTimeout(async () => {
+			try { setSearchError(''); setResults(await api.search({ search: search.trim() })); }
+			catch (err) { setSearchError(err.message); setResults(null); }
+		}, 250);
+		return () => clearTimeout(timer);
+	}, [search]);
+	const openResult = (result) => {
+		if (result.type === 'lead') navigate({ type: 'leads', publicId: result.publicId });
+		else if (result.type === 'booking') navigate({ type: 'bookings', publicId: result.publicId });
+		else navigate({ type: 'customers', publicId: result.publicId });
+	};
+	return <div className="adm-page adm-today">
+		<header className="adm-toolbar adm-today-hero"><div><p className="adm-eyebrow">Centre de contrôle</p><h2>Aujourd’hui</h2><p className="adm-muted">Les éléments opérationnels réellement disponibles dans votre système.</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		<div className="adm-search-box"><label className="adm-label" htmlFor="adm-global-search">Recherche globale</label><input id="adm-global-search" className="adm-input adm-search-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, e-mail, référence ou tour…" />
+			{searchError ? <p className="adm-alert adm-alert-error">{searchError}</p> : null}
+			{results ? <div className="adm-search-results" role="region" aria-label="Résultats de recherche">{results.results.length ? results.results.map((result) => <button type="button" key={`${result.type}-${result.publicId}`} onClick={() => openResult(result)}><span className="adm-search-type">{result.type === 'lead' ? 'Demande' : result.type === 'booking' ? 'Réservation' : 'Client'}</span><strong>{result.title}</strong><span>{result.subtitle || result.status || result.publicId}</span></button>) : <p className="adm-muted adm-state">Aucun résultat.</p>}</div> : null}
+		</div>
+		{error ? <div className="adm-alert adm-alert-error"><strong>{error}</strong><button className="adm-btn adm-btn-small" type="button" onClick={load}>Réessayer</button></div> : null}
+		<div className="adm-today-grid">
+			<DashboardSection title="Nouvelles demandes" description="À traiter en priorité" state={data?.newLeads} onOpen={() => navigate({ type: 'leads' })} emptyMessage="Aucune nouvelle demande." renderItem={(lead) => <li key={lead.publicId} className="adm-today-item"><button type="button" onClick={() => navigate({ type: 'leads', publicId: lead.publicId })}><strong>{lead.fullName}</strong><span>{lead.email || lead.phone || 'Contact non renseigné'}</span><small>{lead.source} · {formatDate(lead.createdAt)}</small></button></li>} />
+			<DashboardSection title="Prochains voyages" description="Réservations dans les 90 prochains jours" state={data?.upcomingTrips} onOpen={() => navigate({ type: 'bookings' })} emptyMessage="Aucun voyage à venir." renderItem={(booking) => <li key={booking.publicId} className="adm-today-item"><button type="button" onClick={() => navigate({ type: 'bookings', publicId: booking.publicId })}><strong>{booking.customerName || booking.staticTourId}</strong><span>{formatDashboardDate(booking.startDate)} · {booking.partySize} voyageur{booking.partySize === 1 ? '' : 's'}</span><small>{booking.status}</small></button></li>} />
+			<DashboardSection title="Montants impayés" description="Suivi financier" state={data?.unpaidAmounts} emptyMessage="Aucun montant impayé enregistré." renderItem={(item) => <li key={item.id}>{item.label}</li>} />
+			<DashboardSection title="Documents véhicules" description="Échéances à surveiller" state={data?.vehicleDocuments} emptyMessage="Aucun document de véhicule enregistré." renderItem={(item) => <li key={item.id}>{item.label}</li>} />
+		</div>
+	</div>;
+}
+
+function CustomersPage({ notify, initialPublicId = '' }) {
 	const [data, setData] = useState(null);
 	const [selected, setSelected] = useState(null);
 	const [search, setSearch] = useState('');
@@ -34,12 +102,15 @@ function CustomersPage({ notify }) {
 		catch (err) { setError(err.message); }
 	}, [search]);
 	useEffect(() => { load(); }, [load]);
+	useEffect(() => {
+		if (initialPublicId) api.getCustomer(initialPublicId).then(setSelected).catch((err) => setError(err.message));
+	}, [initialPublicId]);
 	const open = async (customer) => {
 		try { setSelected(await api.getCustomer(customer.publicId)); }
 		catch (err) { setError(err.message); }
 	};
 	return <div className="adm-page">
-		<header className="adm-toolbar"><div><h2>Customers</h2><p className="adm-muted adm-small">CRM profiles and inquiry history</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>
+		<header className="adm-toolbar"><div><h2>Clients</h2><p className="adm-muted adm-small">CRM profiles and inquiry history</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>
 		<div className="adm-lead-filters"><input className="adm-input" type="search" placeholder="Search name, email, phone, ICE…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
 		{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}
 		{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Name</th><th>Contact</th><th>City</th><th>ICE</th><th>Updated</th></tr></thead><tbody>{data.customers.map((customer) => <tr key={customer.publicId} onClick={() => open(customer)}><td><strong>{customer.fullName}</strong></td><td>{customer.email || customer.phone || '—'}</td><td>{customer.city || '—'}</td><td>{customer.ice || '—'}</td><td>{formatDate(customer.updatedAt)}</td></tr>)}</tbody></table>{data.customers.length === 0 ? <p className="adm-muted adm-pad">No customers match this search.</p> : null}</div> : <p className="adm-muted adm-pad">Loading customers…</p>}
@@ -52,7 +123,7 @@ function AuditPage() {
 	const [error, setError] = useState('');
 	const load = useCallback(async () => { try { setData(await api.listAudit({ page: 1, pageSize: 50 })); setError(''); } catch (err) { setError(err.message); } }, []);
 	useEffect(() => { load(); }, [load]);
-	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Audit history</h2><p className="adm-muted adm-small">Operational changes recorded by the platform</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th></tr></thead><tbody>{data.events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.actorUsername || 'system'}</td><td>{event.action}</td><td>{event.entityType}{event.entityId ? ` · ${event.entityId}` : ''}</td></tr>)}</tbody></table>{data.events.length === 0 ? <p className="adm-muted adm-pad">No audit events yet.</p> : null}</div> : <p className="adm-muted adm-pad">Loading audit history…</p>}</div>;
+	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Journal</h2><p className="adm-muted adm-small">Operational changes recorded by the platform</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th></tr></thead><tbody>{data.events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.actorUsername || 'system'}</td><td>{event.action}</td><td>{event.entityType}{event.entityId ? ` · ${event.entityId}` : ''}</td></tr>)}</tbody></table>{data.events.length === 0 ? <p className="adm-muted adm-pad">No audit events yet.</p> : null}</div> : <p className="adm-muted adm-pad">Loading audit history…</p>}</div>;
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +431,7 @@ function EditorFilter({ filter, hints = null, children }) {
 }
 
 // ---------------------------------------------------------------------------
-// Media library
+// Médiathèque
 // ---------------------------------------------------------------------------
 
 function MediaPage({ notify }) {
@@ -416,7 +487,7 @@ function MediaPage({ notify }) {
 		<div className="adm-page">
 			<header className="adm-toolbar">
 				<div>
-					<h2>Media library</h2>
+					<h2>Médiathèque</h2>
 					<p className="adm-muted adm-small">Upload photos here, then pick them from any image field (JPEG, PNG, WebP, AVIF or GIF, max 10 MB). Prefer WebP under 300 KB for fast pages.</p>
 				</div>
 				<div className="adm-row">
@@ -512,7 +583,7 @@ function BackupsPage({ notify, onChanged }) {
 		<div className="adm-page">
 			<header className="adm-toolbar">
 				<div>
-					<h2>Backups & transfer</h2>
+					<h2>Sauvegardes</h2>
 					<p className="adm-muted adm-small">A backup is created automatically before every change (the last 30 are kept).</p>
 				</div>
 				<div className="adm-row">
@@ -570,7 +641,7 @@ function BackupsPage({ notify, onChanged }) {
 }
 
 // ---------------------------------------------------------------------------
-// Dashboard
+// Aujourd’hui
 // ---------------------------------------------------------------------------
 
 function Dashboard({ sections, onOpen }) {
@@ -581,7 +652,7 @@ function Dashboard({ sections, onOpen }) {
 		<div className="adm-page">
 			<header className="adm-toolbar">
 				<div>
-					<h2>Dashboard</h2>
+					<h2>Aujourd’hui</h2>
 					<p className="adm-muted adm-small">Pick any section on the left to edit it. Every save is checked against all pages of the site in both languages before it goes live.</p>
 				</div>
 				<a className="adm-btn adm-btn-ghost" href="/en" target="_blank" rel="noreferrer">
@@ -793,7 +864,7 @@ export function AdminApp() {
 					</div>
 					<nav>
 						<button type="button" className={view.type === 'dashboard' ? 'is-active' : ''} onClick={() => navigate({ type: 'dashboard' })}>
-							Dashboard
+							Aujourd’hui
 						</button>
 						{sections.map((section) => (
 							<div className="adm-nav-section" key={section.id}>
@@ -819,30 +890,31 @@ export function AdminApp() {
 							</div>
 						))}
 						<div className="adm-nav-section">
-							<h4>Tools</h4>
+							<h4>Outils</h4>
 							{permissionAllowed(session, 'calendar.read') || permissionAllowed(session, 'bookings.read') ? <>
 								{permissionAllowed(session, 'calendar.read') ? <button type="button" className={view.type === 'calendar' ? 'is-active' : ''} onClick={() => navigate({ type: 'calendar' })}>
-									Calendar
+									Calendrier
 								</button> : null}
 								{permissionAllowed(session, 'bookings.read') ? <button type="button" className={view.type === 'bookings' ? 'is-active' : ''} onClick={() => navigate({ type: 'bookings' })}>
-									Bookings
+									Réservations
 								</button> : null}
 							</> : null}
-							<button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>
-								Lead inbox
+							{permissionAllowed(session, 'leads.read') ? <button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>
+								Demandes
 							</button>
-							{permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>
-								Customers
+							: null}
+{permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>
+								Clients
 							</button> : null}
 							{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>
-								Audit history
+								Journal
 							</button> : null}
 							{permissionAllowed(session, 'admin.tools') ? <>
 								<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
-									Media library
+									Médiathèque
 								</button>
 								<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>
-									Backups & transfer
+									Sauvegardes
 								</button>
 						</> : null}
 						</div>
@@ -858,11 +930,11 @@ export function AdminApp() {
 
 					<main className="adm-main">
 						{!index && view.type !== 'calendar' && view.type !== 'bookings' ? <p className="adm-muted adm-pad">Loading...</p> : null}
-						{index && view.type === 'dashboard' ? <Dashboard sections={sections} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
-						{index && view.type === 'content' ? (
+						{index && view.type === 'dashboard' ? <TodayPage session={session} navigate={navigate} /> : null}
+							{index && view.type === 'content' ? (
 							<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
 						) : null}
-						{index && view.type === 'leads' ? <LeadsPage notify={notify} canCreateBooking={permissionAllowed(session, 'bookings.write')} onCreateBooking={(lead) => navigate({ type: 'bookings', initialLead: lead })} /> : null}
+						{index && view.type === 'leads' ? <LeadsPage notify={notify} initialPublicId={view.publicId || ''} canCreateBooking={permissionAllowed(session, 'bookings.write')} onCreateBooking={(lead) => navigate({ type: 'bookings', initialLead: lead })} /> : null}
 						{(view.type === 'calendar' || view.type === 'bookings') ? <OperationsPage
 							notify={notify}
 							canReadCalendar={permissionAllowed(session, 'calendar.read')}
@@ -871,8 +943,9 @@ export function AdminApp() {
 							canOverride={permissionAllowed(session, 'bookings.override')}
 							initialMode={view.type === 'bookings' ? 'bookings' : 'calendar'}
 							initialLead={view.initialLead || null}
+							initialBookingPublicId={view.publicId || ''}
 						/> : null}
-						{index && view.type === 'customers' ? <CustomersPage notify={notify} /> : null}
+						{index && view.type === 'customers' ? <CustomersPage notify={notify} initialPublicId={view.publicId || ''} /> : null}
 						{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}

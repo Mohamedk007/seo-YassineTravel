@@ -13,7 +13,7 @@ function date(value) {
   return new Date(value).toLocaleString();
 }
 
-export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking }) {
+export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, initialPublicId = '' }) {
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [filters, setFilters] = useState({ status: '', search: '', page: 1 });
@@ -43,6 +43,10 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking })
   }, [filters]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!initialPublicId) return;
+    open({ publicId: initialPublicId });
+  }, [initialPublicId]);
   useEffect(() => { loadNotifications(); }, [loadNotifications]);
   useEffect(() => {
     api.listStaff()
