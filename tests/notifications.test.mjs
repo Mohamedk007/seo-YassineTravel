@@ -1,13 +1,115 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  createMailTransport,
+  formatLeadEmail,
+  isNotificationConfigured,
+  MAX_ATTEMPTS,
+  processNotificationBatch,
+  retryDelaySeconds,
+} from '../server/modules/notification-worker.js';
 
-function pageBounds({ page = 1, pageSize = 25 } = {}) {
-  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
-  const safePageSize = Math.min(100, Math.max(1, Number.parseInt(pageSize, 10) || 25));
-  return { page: safePage, pageSize: safePageSize, offset: (safePage - 1) * safePageSize };
-}
+const smtpEnv = {
+  SMTP_HOST: 'smtp.example.com',
+  SMTP_PORT: '587',
+  SMTP_SECURE: 'false',
+  SMTP_USER: 'mailer@example.com',
+  SMTP_PASSWORD: 'local-test-secret',
+  NOTIFICATION_FROM: 'trips@example.com',
+  NOTIFICATION_TO: 'team@example.com',
+};
 
-test('notification outbox pagination is clamped to safe bounds', () => {
-  assert.deepEqual(pageBounds({ page: '-2', pageSize: '999' }), { page: 1, pageSize: 100, offset: 0 });
-  assert.deepEqual(pageBounds({ page: '3', pageSize: '10' }), { page: 3, pageSize: 10, offset: 20 });
+test('notification delivery is disabled until all required SMTP settings exist', () => {
+  assert.equal(isNotificationConfigured({}), false);
+  assert.equal(isNotificationConfigured(smtpEnv), true);
+});
+
+test('mail formatter includes transfer details and escapes user-provided HTML', () => {
+  const email = formatLeadEmail({
+    source: 'airport_transfer',
+    publicId: 'ref-123',
+    name: '<img src=x onerror=alert(1)>',
+    airportCode: 'RAK',
+    arrivalDate: '2026-12-27',
+    arrivalTime: '15:30',
+    flightNumber: 'AT123',
+    passengers: 2,
+    dropoff: 'Marrakech',
+  });
+  assert.match(email.subject, /airport transfer/i);
+  assert.match(email.text, /Airport: RAK/);
+  assert.match(email.text, /Flight: AT123/);
+  assert.doesNotMatch(email.html, /<img/);
+  assert.match(email.html, /&lt;img/);
+});
+
+test('retry delays are exponential and capped; terminal attempts are bounded', () => {
+  assert.equal(retryDelaySeconds(1), 60);
+  assert.equal(retryDelaySeconds(3), 240);
+  assert.equal(retryDelaySeconds(99), 21600);
+  assert.equal(MAX_ATTEMPTS, 8);
+});
+
+test('worker sends and marks a claimed event sent', async () => {
+  const sql = [];
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async query(statement) {
+      sql.push(statement);
+      if (statement.startsWith('SELECT')) return [[{ id: 8, event_type: 'lead.created', payload_json: { source: 'quote', name: 'Amina' }, attempts: 0 }]];
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const pool = {
+    async getConnection() { return connection; },
+    async execute(statement) { sql.push(statement); return [{ affectedRows: 1 }]; },
+  };
+  const sent = [];
+  const result = await processNotificationBatch({
+    pool,
+    env: smtpEnv,
+    transport: { async sendMail(message) { sent.push(message); } },
+    limit: 1,
+  });
+  assert.deepEqual(result, { sent: 1, retried: 0, failed: 0 });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /Name: Amina/);
+  assert.ok(sql.some((statement) => statement.includes("status = 'sent'")));
+});
+
+test('worker schedules retry and stores only a safe error code', async () => {
+  const sql = [];
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async query(statement) {
+      sql.push(statement);
+      if (statement.startsWith('SELECT')) return [[{ id: 9, event_type: 'lead.created', payload_json: { source: 'quote' }, attempts: 0 }]];
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const pool = {
+    async getConnection() { return connection; },
+    async execute(statement, values) { sql.push({ statement, values }); return [{ affectedRows: 1 }]; },
+  };
+  const result = await processNotificationBatch({
+    pool,
+    env: smtpEnv,
+    transport: { async sendMail() { throw Object.assign(new Error('password=TOPSECRET'), { code: 'ETIMEDOUT' }); } },
+    limit: 1,
+  });
+  assert.deepEqual(result, { sent: 0, retried: 1, failed: 0 });
+  const update = sql.find((entry) => typeof entry === 'object' && entry.statement.includes("status = 'pending'"));
+  assert.deepEqual(update.values, [60, 'Notification delivery failed (ETIMEDOUT).', 9]);
+  assert.doesNotMatch(JSON.stringify(update), /TOPSECRET/);
+});
+
+test('SMTP transport rejects invalid host and validates required options', () => {
+  assert.throws(() => createMailTransport({ ...smtpEnv, SMTP_HOST: 'smtp.example.com;evil' }), /SMTP_HOST is invalid/);
+  assert.throws(() => createMailTransport({ ...smtpEnv, SMTP_PORT: '70000' }), /SMTP_PORT is invalid/);
 });

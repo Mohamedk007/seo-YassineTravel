@@ -58,6 +58,10 @@ export const api = {
 		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
 		return request('GET', `/leads${search.toString() ? `?${search}` : ''}`);
 	},
+	listNotifications: (params = {}) => {
+		const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
+		return request('GET', `/notifications/outbox${search.toString() ? `?${search}` : ''}`);
+	},
 	getLead: (publicId) => request('GET', `/leads/${encodeURIComponent(publicId)}`),
 	updateLeadStatus: (publicId, status) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/status`, { status }),
 	addLeadNote: (publicId, note) => request('POST', `/leads/${encodeURIComponent(publicId)}/notes`, { note }),

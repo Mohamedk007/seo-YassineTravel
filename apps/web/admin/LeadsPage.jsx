@@ -15,6 +15,17 @@ export function LeadsPage({ notify }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [notifications, setNotifications] = useState(null);
+  const [notificationError, setNotificationError] = useState('');
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      setNotifications(await api.listNotifications({ page: 1, pageSize: 10 }));
+      setNotificationError('');
+    } catch (err) {
+      setNotificationError(err.message);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -25,6 +36,7 @@ export function LeadsPage({ notify }) {
   }, [filters]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadNotifications(); }, [loadNotifications]);
 
   const open = async (lead) => {
     try { setSelected(await api.getLead(lead.publicId)); }
@@ -56,8 +68,17 @@ export function LeadsPage({ notify }) {
   return <div className="adm-page">
     <header className="adm-toolbar">
       <div><h2>Lead inbox</h2><p className="adm-muted adm-small">Website inquiries and airport-transfer requests</p></div>
-      <button className="adm-btn" type="button" onClick={load} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
+      <button className="adm-btn" type="button" onClick={() => { load(); loadNotifications(); }} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
     </header>
+    <section className="adm-card adm-notification-summary">
+      <div className="adm-toolbar"><div><h3>Notification delivery</h3><p className="adm-muted adm-small">Latest email events from the outbox</p></div><button className="adm-btn adm-btn-small" type="button" onClick={loadNotifications}>Refresh delivery</button></div>
+      {notificationError ? <p className="adm-alert adm-alert-error">{notificationError}</p> : null}
+      {!notifications && !notificationError ? <p className="adm-muted">Loading delivery status…</p> : null}
+      {notifications && notifications.notifications.length === 0 ? <p className="adm-muted">No notification events yet.</p> : null}
+      {notifications?.notifications.length ? <div className="adm-table-scroll"><table className="adm-table"><thead><tr><th>Received</th><th>Lead</th><th>Event</th><th>Status</th><th>Attempts</th><th>Last error</th></tr></thead><tbody>
+        {notifications.notifications.map((item) => <tr key={item.id}><td>{date(item.createdAt)}</td><td>{item.leadPublicId}</td><td>{item.eventType}</td><td><span className={`adm-status adm-status-${item.status}`}>{item.status}</span></td><td>{item.attempts}</td><td>{item.lastError || '—'}</td></tr>)}
+      </tbody></table></div> : null}
+    </section>
     <div className="adm-lead-filters">
       <input className="adm-input" type="search" placeholder="Search name, email, phone…" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value, page: 1 })} />
       <select className="adm-input" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value, page: 1 })}>

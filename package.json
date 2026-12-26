@@ -9,6 +9,7 @@
     "start": "node server.js",
     "db:migrate": "node tools/migrate-db.mjs",
     "db:health": "node tools/check-db.mjs",
+    "notifications:process": "node tools/process-notifications.mjs",
     "lint": "npm run lint --prefix apps/web"
   },
   "workspaces": [
@@ -17,6 +18,7 @@
   "dependencies": {
     "express": "^5.2.1",
     "mysql2": "^3.11.0",
+    "nodemailer": "^11.3.0",
     "sanitize-html": "^2.18.0"
   },
   "devDependencies": {
