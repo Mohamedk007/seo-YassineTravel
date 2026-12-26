@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { getPool, isDatabaseConfigured } from '../db.js';
+import { consumeRateLimit } from '../modules/rate-limit.js';
 import { createLead, createTransfer, validateLead, validateTransfer } from '../modules/leads.js';
 
-const attempts = new Map();
+const fallbackAttempts = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 12;
 
@@ -11,12 +12,12 @@ function clientKey(req) {
   return req.ip || req.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
 }
 
-function allowed(req) {
+function fallbackAllowed(req) {
   const now = Date.now();
   const key = clientKey(req);
-  const entry = attempts.get(key);
+  const entry = fallbackAttempts.get(key);
   if (!entry || entry.resetAt <= now) {
-    attempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
+    fallbackAttempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
     return true;
   }
   entry.count += 1;
@@ -42,15 +43,29 @@ export function mountPublicLeadRoutes(app) {
   const router = express.Router();
   router.use(express.json({ limit: '30kb' }));
 
-  router.use((req, res, next) => {
+  router.use(async (req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
     if (!isDatabaseConfigured()) {
       res.status(503).json({ error: 'Lead capture is temporarily unavailable. Please contact us on WhatsApp.' });
       return;
     }
-    if (!allowed(req)) {
-      res.status(429).json({ error: 'Too many requests. Please try again later.' });
-      return;
+    try {
+      const result = await consumeRateLimit(`public-leads:${clientKey(req)}`, {
+        limit: MAX_ATTEMPTS,
+        windowMs: WINDOW_MS,
+      });
+      if (!result.allowed) {
+        res.status(429).json({ error: 'Too many requests. Please try again later.' });
+        return;
+      }
+    } catch (error) {
+      // A missing/unavailable limiter must not take lead capture down. Keep a
+      // bounded per-process fallback until the database limiter is restored.
+      console.error('[public-lead] shared rate limiter unavailable', { code: error.code });
+      if (!fallbackAllowed(req)) {
+        res.status(429).json({ error: 'Too many requests. Please try again later.' });
+        return;
+      }
     }
     next();
   });

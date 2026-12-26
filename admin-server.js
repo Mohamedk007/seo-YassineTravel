@@ -22,7 +22,9 @@ import path from "node:path";
 import { promisify } from "node:util";
 import sanitizeHtml from "sanitize-html";
 import { isDatabaseConfigured } from "./server/db.js";
-import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote } from "./server/modules/admin-leads.js";
+import { authenticateStaff, hasPermission, permissionsForRole, listStaffUsers } from "./server/auth/staff.js";
+import { recordAudit, listAuditEvents } from "./server/modules/audit.js";
+import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote, assignLead, listCustomers, getCustomer } from "./server/modules/admin-leads.js";
 import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
 
 const SESSION_COOKIE = "yt_admin";
@@ -690,6 +692,25 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     loginFailures.set(ip, entry);
   }
 
+  function requirePermission(permission) {
+    return (req, res, next) => {
+      if (!hasPermission(req.adminRole, permission)) {
+        res.status(403).json({ error: "You do not have permission for this action." });
+        return;
+      }
+      next();
+    };
+  }
+
+  async function audit(req, action, entityType, entityId, metadata) {
+    if (!isDatabaseConfigured()) return;
+    try {
+      await recordAudit({ actor: { id: req.adminUserId, username: req.adminUser }, action, entityType, entityId, metadata });
+    } catch (error) {
+      console.error("[admin] audit event failed:", error.message);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Public routes (content script, uploads, sitemaps, admin shell)
   // ---------------------------------------------------------------------------
@@ -791,27 +812,32 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
 
   api.get("/session", (req, res) => {
     const session = getSession(req);
-    res.json({ authenticated: Boolean(session), user: session?.u || null });
+    res.json({ authenticated: Boolean(session), user: session?.u || null, role: session?.role || null, permissions: permissionsForRole(session?.role) });
   });
 
-  api.post("/login", express.json({ limit: "10kb" }), (req, res) => {
+  api.post("/login", express.json({ limit: "10kb" }), async (req, res) => {
     const ip = req.ip || "unknown";
     if (loginBlocked(ip)) {
       res.status(429).json({ error: "Too many failed attempts. Try again in 15 minutes." });
       return;
     }
     const { username, password } = req.body || {};
-    const userOk = safeEqual(typeof username === "string" ? username : "", ADMIN_USER);
-    const passOk = safeEqual(typeof password === "string" ? password : "", ADMIN_PASSWORD);
-    if (!userOk || !passOk) {
+    let principal = null;
+    try {
+      principal = await authenticateStaff({ username, password, fallbackUsername: ADMIN_USER, fallbackPassword: ADMIN_PASSWORD, fallbackRole: process.env.ADMIN_ROLE || 'owner' });
+    } catch (error) {
+      console.error("[admin] database authentication failed:", error.message);
+    }
+    if (!principal) {
       recordLoginFailure(ip);
       res.status(401).json({ error: "Invalid username or password." });
       return;
     }
     loginFailures.delete(ip);
-    const token = sign({ u: ADMIN_USER, exp: Date.now() + SESSION_TTL_MS });
+    const token = sign({ u: principal.username, role: principal.role, userId: principal.id, source: principal.source, exp: Date.now() + SESSION_TTL_MS });
     res.set("Set-Cookie", cookieHeader(req, token, Math.floor(SESSION_TTL_MS / 1000)));
-    res.json({ authenticated: true, user: ADMIN_USER });
+    await audit({ adminUser: principal.username, adminUserId: principal.id }, "login", "session", principal.username);
+    res.json({ authenticated: true, user: principal.username, role: principal.role, permissions: permissionsForRole(principal.role) });
   });
 
   api.post("/logout", (req, res) => {
@@ -826,10 +852,12 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
       return;
     }
     req.adminUser = session.u;
+    req.adminRole = session.role || process.env.ADMIN_ROLE || 'owner';
+    req.adminUserId = session.userId || null;
     next();
   });
 
-  api.get("/notifications/outbox", async (req, res) => {
+  api.get("/notifications/outbox", requirePermission('notifications.read'), async (req, res) => {
     if (!isDatabaseConfigured()) {
       return res.status(503).json({ error: "Notification delivery status is unavailable until DATABASE_URL is configured." });
     }
@@ -841,7 +869,49 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
-  api.get("/leads", async (req, res) => {
+  api.get("/audit", requirePermission('reports.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Audit history is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listAuditEvents(req.query));
+    } catch (error) {
+      console.error("[admin] audit list failed:", error.message);
+      res.status(503).json({ error: "Audit history is temporarily unavailable." });
+    }
+  });
+
+  api.get("/staff", requirePermission('staff.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Staff directory is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json({ staff: await listStaffUsers() });
+    } catch (error) {
+      console.error("[admin] staff list failed:", error.message);
+      res.status(503).json({ error: "Staff directory is temporarily unavailable." });
+    }
+  });
+  api.get("/customers", requirePermission('customers.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listCustomers(req.query));
+    } catch (error) {
+      console.error("[admin] customer list failed:", error.message);
+      res.status(503).json({ error: "Customer management is temporarily unavailable." });
+    }
+  });
+
+
+  api.get("/customers/:publicId", requirePermission('customers.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await getCustomer(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Customer not found." });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] customer detail failed:", error.message);
+      res.status(503).json({ error: "Customer management is temporarily unavailable." });
+    }
+  });
+
+  api.get("/leads", requirePermission('leads.read'), async (req, res) => {
     if (!isDatabaseConfigured()) {
       res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
       return;
@@ -854,9 +924,9 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
-  api.get("/leads/statuses", (req, res) => res.json({ statuses: STATUSES }));
+  api.get("/leads/statuses", requirePermission('leads.read'), (req, res) => res.json({ statuses: STATUSES }));
 
-  api.get("/leads/:publicId", async (req, res) => {
+  api.get("/leads/:publicId", requirePermission('leads.read'), async (req, res) => {
     if (!isDatabaseConfigured()) {
       res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
       return;
@@ -871,12 +941,13 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
-  api.patch("/leads/:publicId/status", express.json({ limit: "10kb" }), async (req, res) => {
+  api.patch("/leads/:publicId/status", requirePermission('leads.write'), express.json({ limit: "10kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
     try {
       const result = await updateLeadStatus(req.params.publicId, req.body?.status, req.adminUser);
       if (result?.error) return res.status(422).json(result);
       if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.status_changed', 'lead', req.params.publicId, { status: result.status, changed: result.changed });
       res.json(result);
     } catch (error) {
       console.error("[admin] lead status update failed:", error.message);
@@ -884,12 +955,13 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
-  api.post("/leads/:publicId/notes", express.json({ limit: "20kb" }), async (req, res) => {
+  api.post("/leads/:publicId/notes", requirePermission('leads.write'), express.json({ limit: "20kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
     try {
       const result = await addLeadNote(req.params.publicId, req.body?.note, req.adminUser);
       if (result?.error) return res.status(422).json(result);
       if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.note_added', 'lead', req.params.publicId);
       res.status(201).json(result);
     } catch (error) {
       console.error("[admin] lead note failed:", error.message);
@@ -897,7 +969,23 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
-  api.get("/content", (req, res) => {
+  api.patch("/leads/:publicId/assignment", requirePermission('leads.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await assignLead(req.params.publicId, req.body?.staffUserId, req.adminUser);
+      if (result?.error) return res.status(422).json(result);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.assignment_changed', 'lead', req.params.publicId, { assignedTo: result.assignedTo });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead assignment failed:", error.message);
+      res.status(503).json({ error: "The lead assignment could not be saved." });
+    }
+  });
+
+  const ownerOrAdmin = requirePermission('admin.tools');
+
+  api.get("/content", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
     res.json({
       keys: ssr.getContentKeys().map((key) => ({
@@ -911,7 +999,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     });
   });
 
-  api.get("/content/:key", (req, res) => {
+  api.get("/content/:key", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
     const { key } = req.params;
     if (!knownKeys().has(key)) {
@@ -927,7 +1015,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     });
   });
 
-  api.put("/content/:key", express.json({ limit: "15mb" }), async (req, res) => {
+  api.put("/content/:key", ownerOrAdmin, express.json({ limit: "15mb" }), async (req, res) => {
     const { key } = req.params;
     if (!knownKeys().has(key)) {
       res.status(404).json({ error: `Unknown content key "${key}".` });
@@ -958,7 +1046,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
       .json(status === 200 ? { ...body, updatedAt: store.updatedAt[key], ...(sanitized.changed ? { sanitized: true, value } : {}) } : body);
   });
 
-  api.delete("/content/:key", async (req, res) => {
+  api.delete("/content/:key", ownerOrAdmin, async (req, res) => {
     const { key } = req.params;
     const [status, body] = await serialized(async () => {
       reloadFromDisk({ force: true });
@@ -972,7 +1060,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.status(status).json(body);
   });
 
-  api.get("/media", async (req, res) => {
+  api.get("/media", ownerOrAdmin, async (req, res) => {
     const names = (await fsp.readdir(uploadsDir)).filter((name) => UPLOAD_NAME_PATTERN.test(name));
     const files = await Promise.all(
       names.map(async (name) => {
@@ -984,7 +1072,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.json({ files });
   });
 
-  api.post("/media", express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }), async (req, res) => {
+  api.post("/media", ownerOrAdmin, express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }), async (req, res) => {
     const buffer = req.body;
     const type = Buffer.isBuffer(buffer) ? detectImageType(buffer) : null;
     if (!type) {
@@ -996,7 +1084,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.status(201).json({ name, url: `/uploads/${name}`, size: buffer.length });
   });
 
-  api.delete("/media/:name", async (req, res) => {
+  api.delete("/media/:name", ownerOrAdmin, async (req, res) => {
     const { name } = req.params;
     if (!UPLOAD_NAME_PATTERN.test(name)) {
       res.status(400).json({ error: "Invalid file name." });
@@ -1015,11 +1103,11 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.json({ ok: true });
   });
 
-  api.get("/backups", async (req, res) => {
+  api.get("/backups", ownerOrAdmin, async (req, res) => {
     res.json({ backups: await listBackups() });
   });
 
-  api.post("/backups/:name/restore", async (req, res) => {
+  api.post("/backups/:name/restore", ownerOrAdmin, async (req, res) => {
     const { name } = req.params;
     if (!BACKUP_NAME_PATTERN.test(name)) {
       res.status(400).json({ error: "Invalid backup name." });
@@ -1036,19 +1124,19 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.status(status).json(body);
   });
 
-  api.get("/export", (req, res) => {
+  api.get("/export", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
     const date = new Date().toISOString().slice(0, 10);
     res.set("Content-Disposition", `attachment; filename="yassinetravel-content-${date}.json"`);
     res.type("application/json").send(JSON.stringify(store, null, 2));
   });
 
-  api.post("/import", express.json({ limit: "30mb" }), async (req, res) => {
+  api.post("/import", ownerOrAdmin, express.json({ limit: "30mb" }), async (req, res) => {
     const [status, body] = await serialized(() => replaceAll(req.body));
     res.status(status).json(body);
   });
 
-  api.get("/git/status", async (req, res) => {
+  api.get("/git/status", ownerOrAdmin, async (req, res) => {
     if (gitPushEnabled && github && !github.invalid) {
       try {
         const { changes } = await githubDiff();
@@ -1067,7 +1155,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.json({ available: true, branch: info.branch, remote: info.remote, ...pending });
   });
 
-  api.post("/git/push", express.json({ limit: "10kb" }), async (req, res) => {
+  api.post("/git/push", ownerOrAdmin, express.json({ limit: "10kb" }), async (req, res) => {
     // Serialized with saves so a half-written overrides file is never committed.
     const [status, body] = await serialized(() => pushContent(req.adminUser, req.body?.message));
     res.status(status).json(body);

@@ -6,7 +6,7 @@ export async function listNotificationOutbox({ page = 1, pageSize = 25, status =
   const offset = (safePage - 1) * safePageSize;
   const where = status && ['pending', 'processing', 'sent', 'failed'].includes(status) ? 'WHERE o.status = ?' : '';
   const params = where ? [status] : [];
-  const [rows] = await query(
+  const rows = await query(
     `SELECT o.id, o.event_type AS eventType, o.status, o.attempts,
             o.available_at AS availableAt, o.sent_at AS sentAt, o.last_error AS lastError,
             o.created_at AS createdAt, l.public_id AS leadPublicId, l.source
@@ -16,8 +16,8 @@ export async function listNotificationOutbox({ page = 1, pageSize = 25, status =
       ORDER BY o.created_at DESC, o.id DESC
       LIMIT ? OFFSET ?`, [...params, safePageSize, offset]
   );
-  const [[count]] = await query(
+  const [count] = await query(
     `SELECT COUNT(*) AS total FROM notification_outbox o ${where}`, params
   );
-  return { notifications: rows, page: safePage, pageSize: safePageSize, total: Number(count.total) };
+  return { notifications: rows, page: safePage, pageSize: safePageSize, total: Number(count?.total || 0) };
 }

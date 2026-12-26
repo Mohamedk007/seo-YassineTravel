@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 
-const STATUS_LABELS = { new: 'New', contacted: 'Contacted', qualified: 'Qualified', quoted: 'Quoted', booked: 'Booked', closed: 'Closed', lost: 'Lost' };
+const STATUS_LABELS = {
+  new: 'New', contacted: 'Contacted', qualified: 'Qualified', quoted: 'Quoted',
+  awaiting_payment: 'Awaiting payment', booked: 'Booked', confirmed: 'Confirmed',
+  cancelled: 'Cancelled', completed: 'Completed', closed: 'Closed', lost: 'Lost',
+};
 
 function date(value) {
   if (!value) return '—';
@@ -17,6 +21,8 @@ export function LeadsPage({ notify }) {
   const [note, setNote] = useState('');
   const [notifications, setNotifications] = useState(null);
   const [notificationError, setNotificationError] = useState('');
+  const [staff, setStaff] = useState([]);
+  const [staffError, setStaffError] = useState('');
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -37,6 +43,11 @@ export function LeadsPage({ notify }) {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadNotifications(); }, [loadNotifications]);
+  useEffect(() => {
+    api.listStaff()
+      .then((result) => { setStaff(result.staff || []); setStaffError(''); })
+      .catch((err) => setStaffError(err.message));
+  }, []);
 
   const open = async (lead) => {
     try { setSelected(await api.getLead(lead.publicId)); }
@@ -61,6 +72,16 @@ export function LeadsPage({ notify }) {
       setNote('');
       setSelected(await api.getLead(selected.lead.publicId));
       notify('Note saved.');
+    } catch (err) { setError(err.message); }
+  };
+
+  const assign = async (staffUserId) => {
+    if (!selected) return;
+    try {
+      await api.assignLead(selected.lead.publicId, staffUserId || null);
+      setSelected(await api.getLead(selected.lead.publicId));
+      load();
+      notify(staffUserId ? 'Lead assigned.' : 'Lead assignment cleared.');
     } catch (err) { setError(err.message); }
   };
 
@@ -97,7 +118,11 @@ export function LeadsPage({ notify }) {
           <div className="adm-pagination"><button className="adm-btn adm-btn-small" disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span className="adm-muted">Page {filters.page} of {totalPages}</span><button className="adm-btn adm-btn-small" disabled={filters.page >= totalPages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>
         </div>
         {selected ? <aside className="adm-card adm-lead-detail"><div className="adm-lead-detail-head"><div><h3>{selected.lead.fullName}</h3><span className="adm-muted adm-small">{selected.lead.publicId}</span></div><button className="adm-btn adm-btn-small" onClick={() => setSelected(null)}>Close</button></div>
-          <label className="adm-label">Status<select className="adm-input" value={selected.lead.status} onChange={(e) => changeStatus(e.target.value)}>{Object.keys(STATUS_LABELS).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}</select></label>
+          <label className="adm-label">Assigned to<select className="adm-input" value={selected.lead.assignedTo || ''} onChange={(e) => assign(e.target.value)} disabled={staffError && staff.length === 0}>
+            <option value="">Unassigned</option>
+            {staff.map((member) => <option key={member.id} value={member.id}>{member.username} ({member.role})</option>)}
+          </select></label>
+          {staffError && staff.length === 0 ? <p className="adm-muted adm-small">Staff assignment is unavailable until the staff migration is applied.</p> : null}
           <dl className="adm-lead-meta"><dt>Email</dt><dd>{selected.lead.email || '—'}</dd><dt>Phone</dt><dd>{selected.lead.phone || '—'}</dd><dt>Source</dt><dd>{selected.lead.source}</dd><dt>Received</dt><dd>{date(selected.lead.createdAt)}</dd><dt>Dates</dt><dd>{selected.lead.requestedDates || '—'}</dd><dt>Passengers</dt><dd>{selected.lead.passengers || selected.lead.passengerCount || '—'}</dd></dl>
           {selected.lead.airportCode ? <div className="adm-lead-message"><strong>Transfer</strong><p>{selected.lead.airportCode} → {selected.lead.dropoff}<br />{selected.lead.arrivalDate || 'Date not given'} {selected.lead.arrivalTime || ''}</p></div> : null}
           <div className="adm-lead-message"><strong>Message</strong><p>{selected.lead.message || 'No message.'}</p></div>

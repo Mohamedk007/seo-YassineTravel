@@ -19,6 +19,41 @@ function formatSize(bytes) {
 	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+function permissionAllowed(session, permission) {
+	return session.permissions?.includes('*') || session.permissions?.includes(permission);
+}
+
+function CustomersPage({ notify }) {
+	const [data, setData] = useState(null);
+	const [selected, setSelected] = useState(null);
+	const [search, setSearch] = useState('');
+	const [error, setError] = useState('');
+	const load = useCallback(async () => {
+		try { setData(await api.listCustomers({ search, pageSize: 25 })); setError(''); }
+		catch (err) { setError(err.message); }
+	}, [search]);
+	useEffect(() => { load(); }, [load]);
+	const open = async (customer) => {
+		try { setSelected(await api.getCustomer(customer.publicId)); }
+		catch (err) { setError(err.message); }
+	};
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Customers</h2><p className="adm-muted adm-small">CRM profiles and inquiry history</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>
+		<div className="adm-lead-filters"><input className="adm-input" type="search" placeholder="Search name, email, phone, ICE…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+		{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}
+		{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Name</th><th>Contact</th><th>City</th><th>ICE</th><th>Updated</th></tr></thead><tbody>{data.customers.map((customer) => <tr key={customer.publicId} onClick={() => open(customer)}><td><strong>{customer.fullName}</strong></td><td>{customer.email || customer.phone || '—'}</td><td>{customer.city || '—'}</td><td>{customer.ice || '—'}</td><td>{formatDate(customer.updatedAt)}</td></tr>)}</tbody></table>{data.customers.length === 0 ? <p className="adm-muted adm-pad">No customers match this search.</p> : null}</div> : <p className="adm-muted adm-pad">Loading customers…</p>}
+		{selected ? <aside className="adm-card adm-lead-detail"><div className="adm-lead-detail-head"><div><h3>{selected.customer.fullName}</h3><span className="adm-muted adm-small">{selected.customer.publicId}</span></div><button className="adm-btn adm-btn-small" onClick={() => setSelected(null)}>Close</button></div><dl className="adm-lead-meta"><dt>Email</dt><dd>{selected.customer.email || '—'}</dd><dt>Phone</dt><dd>{selected.customer.phone || '—'}</dd><dt>City</dt><dd>{selected.customer.city || '—'}</dd><dt>ICE</dt><dd>{selected.customer.ice || '—'}</dd><dt>Notes</dt><dd>{selected.customer.notes || '—'}</dd></dl><h4>Lead history</h4>{selected.leads.length ? <div className="adm-lead-events">{selected.leads.map((lead) => <div key={lead.publicId}><strong>{lead.source} · {lead.status}</strong><small>{formatDate(lead.createdAt)} · {lead.requestedDates || 'No dates'}</small></div>)}</div> : <p className="adm-muted">No lead history.</p>}</aside> : null}
+	</div>;
+}
+
+function AuditPage() {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState('');
+	const load = useCallback(async () => { try { setData(await api.listAudit({ page: 1, pageSize: 50 })); setError(''); } catch (err) { setError(err.message); } }, []);
+	useEffect(() => { load(); }, [load]);
+	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Audit history</h2><p className="adm-muted adm-small">Operational changes recorded by the platform</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th></tr></thead><tbody>{data.events.map((event) => <tr key={event.id}><td>{formatDate(event.createdAt)}</td><td>{event.actorUsername || 'system'}</td><td>{event.action}</td><td>{event.entityType}{event.entityId ? ` · ${event.entityId}` : ''}</td></tr>)}</tbody></table>{data.events.length === 0 ? <p className="adm-muted adm-pad">No audit events yet.</p> : null}</div> : <p className="adm-muted adm-pad">Loading audit history…</p>}</div>;
+}
+
 // ---------------------------------------------------------------------------
 // Login
 // ---------------------------------------------------------------------------
@@ -646,11 +681,15 @@ export function AdminApp() {
 	useEffect(() => {
 		api
 			.session()
-			.then((data) => setSession({ authenticated: data.authenticated, user: data.user }))
+			.then((data) => setSession({ authenticated: data.authenticated, user: data.user, role: data.role, permissions: data.permissions || [] }))
 			.catch((err) => setSession({ authenticated: false, disabled: err.status === 503 ? err.message : '' }));
 	}, []);
 
 	const loadIndex = useCallback(() => {
+		if (!permissionAllowed(session, 'admin.tools')) {
+			setIndex({ keys: [], images: {}, languages: [], routes: {} });
+			return;
+		}
 		api
 			.listContent()
 			.then(setIndex)
@@ -702,7 +741,7 @@ export function AdminApp() {
 
 	if (session.checking) return <p className="adm-muted adm-pad">Loading...</p>;
 	if (!session.authenticated) {
-		return <LoginScreen disabledMessage={session.disabled} onLoggedIn={(data) => setSession({ authenticated: true, user: data.user })} />;
+		return <LoginScreen disabledMessage={session.disabled} onLoggedIn={(data) => setSession({ authenticated: true, user: data.user, role: data.role, permissions: data.permissions || [] })} />;
 	}
 
 	return (
@@ -745,17 +784,25 @@ export function AdminApp() {
 							<button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>
 								Lead inbox
 							</button>
-							<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
-								Media library
-							</button>
-							<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>
-								Backups & transfer
-							</button>
+							{permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>
+								Customers
+							</button> : null}
+							{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>
+								Audit history
+							</button> : null}
+							{permissionAllowed(session, 'admin.tools') ? <>
+								<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
+									Media library
+								</button>
+								<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>
+									Backups & transfer
+								</button>
+						</> : null}
 						</div>
 					</nav>
-					<PushToRepo notify={notify} refreshKey={index} />
+					{permissionAllowed(session, 'admin.tools') ? <PushToRepo notify={notify} refreshKey={index} /> : null}
 					<div className="adm-sidebar-foot">
-						<span className="adm-muted adm-small">Signed in as {session.user}</span>
+						<span className="adm-muted adm-small">Signed in as {session.user} · {session.role || 'staff'}</span>
 						<button type="button" className="adm-btn adm-btn-small adm-btn-ghost" onClick={logout}>
 							Sign out
 						</button>
@@ -769,6 +816,8 @@ export function AdminApp() {
 						<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
 					) : null}
 					{index && view.type === 'leads' ? <LeadsPage notify={notify} /> : null}
+						{index && view.type === 'customers' ? <CustomersPage notify={notify} /> : null}
+						{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 					{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
 				</main>

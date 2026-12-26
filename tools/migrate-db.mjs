@@ -7,9 +7,59 @@ import { getPool } from '../server/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = path.join(__dirname, '..', 'server', 'migrations');
-const pool = getPool();
+function splitSqlStatements(sql) {
+  const statements = [];
+  let start = 0;
+  let quote = null;
+  let delimiter = ';';
+  let lineStart = 0;
+  const lines = sql.split(/(?<=\n)/);
+  let offset = 0;
 
-try {
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!quote && trimmed.toUpperCase().startsWith('DELIMITER ')) {
+      delimiter = trimmed.slice('DELIMITER '.length).trim();
+      offset += line.length;
+      start = offset;
+      lineStart = offset;
+      continue;
+    }
+    offset += line.length;
+    if (delimiter !== ';' && !quote && trimmed === delimiter) {
+      const statement = sql.slice(start, lineStart).trim();
+      if (statement) statements.push(statement);
+      start = offset;
+      lineStart = offset;
+      delimiter = ';';
+      continue;
+    }
+    lineStart = offset;
+  }
+
+  let buffer = '';
+  quote = null;
+  for (const char of sql.slice(start)) {
+    if (quote) {
+      buffer += char;
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === '`') {
+      quote = char;
+      buffer += char;
+    } else if (char === ';') {
+      if (buffer.trim()) statements.push(buffer.trim());
+      buffer = '';
+    } else {
+      buffer += char;
+    }
+  }
+  if (buffer.trim()) statements.push(buffer.trim());
+  return statements;
+}
+
+
   await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version VARCHAR(100) NOT NULL PRIMARY KEY,
     checksum CHAR(64) NOT NULL,
@@ -33,7 +83,7 @@ try {
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
-      for (const statement of sql.split(';').map((part) => part.trim()).filter(Boolean)) {
+      for (const statement of splitSqlStatements(sql)) {
         await connection.query(statement);
       }
       await connection.query('INSERT INTO schema_migrations (version, checksum) VALUES (?, ?)', [version, checksum]);
