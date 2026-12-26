@@ -697,7 +697,7 @@ export function AdminApp() {
 				if (err.status === 401) setSession({ authenticated: false });
 				else notify(err.message);
 			});
-	}, [notify]);
+	}, [notify, session.permissions]);
 
 	useEffect(() => {
 		if (session.authenticated) loadIndex();
