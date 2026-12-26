@@ -40,7 +40,7 @@ export function getStaticPathsByLang() {
 
 export function lastmodFromGit(relativeFilePath) {
 	try {
-		const iso = execSync(`git log -1 --format=%aI -- "${relativeFilePath}"`, { cwd: resolve(WEB_ROOT, '..', '..') })
+		const iso = execSync(`git log -1 --format=%aI -- "${relativeFilePath}"`, { cwd: resolve(WEB_ROOT, '..', '..'), stdio: ['ignore', 'pipe', 'ignore'] })
 			.toString()
 			.trim();
 		return iso ? iso.slice(0, 10) : null;
