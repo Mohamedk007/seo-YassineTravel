@@ -33,7 +33,7 @@ import { listCalendarEvents } from "./server/modules/calendar.js";
 import { getAdminDashboard } from "./server/modules/admin-dashboard.js";
 import { searchAdminRecords } from "./server/modules/admin-search.js";
 import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenance, listFleetVehicles as listCrmFleetVehicles, updateFleetVehicle as updateCrmFleetVehicle } from "./server/modules/crm.js";
-import { createProforma, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma } from "./server/modules/proformas.js";
+import { createProforma, addProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
 import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
 import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
 
@@ -1044,6 +1044,32 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
     try { const proforma = await createProforma(req.body, req.adminUserId); await audit(req, 'proforma.created', 'proforma', proforma.publicId, { proformaNumber: proforma.proformaNumber }); res.status(201).json(proforma); }
     catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] proforma create failed:", error.message); res.status(503).json({ error: "Proforma could not be created." }); }
+  });
+  api.post("/proformas/:publicId/lines", requirePermission('quotes.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await addProformaLine(req.params.publicId, req.body, req.adminUserId);
+      if (!proforma) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'proforma.prestation_added', 'proforma', proforma.publicId, { lineCount: proforma.lines.length });
+      res.status(201).json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma prestation failed:", error.message);
+      res.status(503).json({ error: "Prestation could not be added." });
+    }
+  });
+  api.patch("/proformas/:publicId/performed", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await markProformaPerformed(req.params.publicId, req.adminUserId);
+      if (!proforma) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'proforma.performed', 'proforma', proforma.publicId, { lineCount: proforma.lines.length });
+      res.json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma performed failed:", error.message);
+      res.status(503).json({ error: "Performance status could not be updated." });
+    }
   });
   api.patch("/proformas/:publicId/validate", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });

@@ -239,6 +239,89 @@ function ProformasPage({ canWrite = false, canFinanceWrite = false, canCreateCus
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
 
+function PrestationsPage({ canWrite = false, canFinanceWrite = false }) {
+	const [data, setData] = useState(null);
+	const [selected, setSelected] = useState(null);
+	const [vehicles, setVehicles] = useState([]);
+	const [error, setError] = useState('');
+	const [busy, setBusy] = useState(false);
+	const [showForm, setShowForm] = useState(false);
+	const load = useCallback(async () => {
+		try {
+			const proformas = await api.listProformas({ pageSize: 100 });
+			setData(proformas);
+			try {
+				const fleet = await api.listFleet();
+				setVehicles(fleet.vehicles || []);
+			} catch {
+				setVehicles([]);
+			}
+			if (selected) {
+				const refreshed = await api.getProforma(selected.publicId);
+				setSelected(refreshed);
+			}
+			setError('');
+		} catch (err) { setError(err.message); }
+	}, [selected?.publicId]);
+	useEffect(() => { load(); }, [load]);
+	const openProforma = async (item) => {
+		try { setSelected(await api.getProforma(item.publicId)); setError(''); }
+		catch (err) { setError(err.message); }
+	};
+	const addLine = async (event) => {
+		event.preventDefault();
+		const form = new FormData(event.currentTarget);
+					const priceRaw = String(form.get('unitPriceTtcMad') || '').trim().replace(',', '.');
+			const vatRaw = String(form.get('vatRate') || '').trim().replace(',', '.');
+			if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(priceRaw) || !/^(?:\d+)(?:\.\d{1,2})?$/.test(vatRaw)) { setError('Saisissez un prix TTC et une TVA valides.'); return; }
+			const priceTtc = Number(priceRaw);
+			const vatRate = Number(vatRaw);
+			if (!Number.isFinite(priceTtc) || priceTtc < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) { setError('Le prix TTC doit être positif et la TVA comprise entre 0 et 100 %.'); return; }
+			const unitPriceHtMad = (priceTtc / (1 + vatRate / 100)).toFixed(2);
+		setBusy(true);
+		setError('');
+		try {
+			const updated = await api.addProformaLine(selected.publicId, {
+				description: form.get('description'), serviceDate: form.get('serviceDate'), vehiclePublicId: form.get('vehiclePublicId') || null,
+				quantity: form.get('quantity'), unitPriceHtMad, vatRate, directCostMad: form.get('directCostMad') || '0', prestationStatus: 'planned'
+			});
+			setSelected(updated);
+			setData((current) => ({ ...current, proformas: current.proformas.map((item) => item.publicId === updated.publicId ? { ...item, ...updated } : item) }));
+			setShowForm(false);
+			event.currentTarget.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const markPerformed = async () => {
+		setBusy(true);
+		setError('');
+		try {
+			const updated = await api.markProformaPerformed(selected.publicId);
+			setSelected(updated);
+			setData((current) => ({ ...current, proformas: current.proformas.map((item) => item.publicId === updated.publicId ? { ...item, ...updated } : item) }));
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const createInvoice = async () => {
+		setBusy(true);
+		setError('');
+		try { const invoice = await api.convertProformaToInvoice(selected.publicId); setSelected(null); setError(`Facture créée : ${invoice.invoiceReference}`); await load(); }
+		catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Prestations</h2><p className="adm-muted adm-small">Ajouter des prestations à une proforma, puis marquer leur réalisation avant facturation.</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		{error ? <p className="adm-alert adm-alert-error" role="status">{error}</p> : null}
+		{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Proforma</th><th>Client</th><th>État</th><th>Prestations</th><th>Total TTC</th><th>Action</th></tr></thead><tbody>{data.proformas.map((item) => <tr key={item.publicId}><td>{item.proformaNumber || 'Brouillon'}</td><td>{item.customerName}</td><td>{item.status === 'accepted' ? 'Réalisée' : item.status}</td><td>{item.lines?.length ?? 'Ouvrir pour voir'}</td><td>{formatMad(item.totalMad)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => openProforma(item)}>Gérer</button></td></tr>)}</tbody></table>{!data.proformas.length ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}
+		{selected ? <section className="adm-card"><header className="adm-toolbar"><div><h3>{selected.proformaNumber || 'Proforma brouillon'} · {selected.customerName}</h3><p className="adm-muted adm-small">Total TTC : {formatMad(selected.totalMad)}</p></div><button className="adm-btn adm-btn-small" type="button" onClick={() => setSelected(null)}>Fermer</button></header>
+			<div className="adm-table-scroll"><table className="adm-table"><thead><tr><th>Date</th><th>Désignation</th><th>Véhicule</th><th>Qté</th><th>Prix unitaire TTC</th><th>Montant TTC</th><th>Statut</th></tr></thead><tbody>{(selected.lines || []).map((line) => <tr key={line.publicId}><td>{line.serviceDate || '—'}</td><td>{line.description}</td><td>{line.vehicleLabelSnapshot || '—'}</td><td>{line.quantity}</td><td>{formatMad(Number(line.unitPriceHtMad) * (1 + Number(line.vatRate) / 100))}</td><td>{formatMad(line.lineTotalMad)}</td><td>{line.prestationStatus === 'completed' ? 'Réalisée' : line.prestationStatus === 'cancelled' ? 'Annulée' : 'À réaliser'}</td></tr>)}</tbody></table></div>
+			{canWrite && selected.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => setShowForm((open) => !open)}>{showForm ? 'Fermer' : 'Ajouter une prestation'}</button> : null}
+			{showForm ? <form className="adm-form-grid" onSubmit={addLine}><label className="adm-label">Date<input className="adm-input" name="serviceDate" type="date" required /></label><label className="adm-label">Désignation / service<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Véhicule<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><label className="adm-label">Quantité (jours, trajets)<input className="adm-input" name="quantity" inputMode="decimal" defaultValue="1" required /></label><label className="adm-label">Prix unitaire TTC (MAD)<input className="adm-input" name="unitPriceTtcMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" inputMode="decimal" defaultValue="0" required /></label><label className="adm-label">Coûts directs (interne, MAD)<input className="adm-input" name="directCostMad" inputMode="decimal" defaultValue="0" /></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Ajouter à la proforma'}</button></form> : null}
+			{canWrite && selected.status === 'issued' ? <button className="adm-btn adm-btn-primary" type="button" onClick={markPerformed} disabled={busy}>Prestation réalisée</button> : null}
+			{canFinanceWrite && selected.status === 'accepted' ? <button className="adm-btn adm-btn-primary" type="button" onClick={createInvoice} disabled={busy}>Générer la facture</button> : null}
+		</section> : null}
+	</div>;
+}
 function BillingPage({ canWrite = false }) {
 	const [rules, setRules] = useState(null);
 	const [sequences, setSequences] = useState([]);
@@ -1126,7 +1209,8 @@ export function AdminApp() {
 								Flotte
 							</button> : null}
 							{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'proformas' ? 'is-active' : ''} onClick={() => navigate({ type: 'proformas' })}>Proformas</button> : null}
-								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Facturation</button> : null}
+							{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'prestations' ? 'is-active' : ''} onClick={() => navigate({ type: 'prestations' })}>Prestations</button> : null}
+								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Factures et comptabilité</button> : null}
 							{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>Journal</button> : null}
 							{permissionAllowed(session, 'admin.tools') ? <>
 								<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
@@ -1166,8 +1250,11 @@ export function AdminApp() {
 						/> : null}
 						{index && view.type === 'customers' ? <CustomersPage notify={notify} initialPublicId={view.publicId || ''} canWrite={permissionAllowed(session, 'customers.write')} /> : null}
 						{index && view.type === 'proformas' ? <ProformasPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} canCreateCustomer={permissionAllowed(session, 'customers.write')} /> : null}
-						{index && view.type === 'billing' ? <BillingPage canWrite={permissionAllowed(session, 'finance.write')} /> : null}
-						{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
+						{index && view.type === 'prestations' ? <PrestationsPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} /> : null}
+
+												{index && view.type === 'billing' ? <BillingPage canWrite={permissionAllowed(session, 'finance.write')} /> : null}
+
+							{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
 							{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}

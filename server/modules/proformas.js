@@ -180,6 +180,58 @@ export async function createProforma(input, actorId = null) {
   });
 }
 
+export async function addProformaLine(publicIdValue, input, actorId = null) {
+  if (!ID.test(String(publicIdValue || ''))) throw validationError('A valid proforma ID is required.');
+  const calculated = calculateProformaLine(input);
+  return withTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!rows.length) return null;
+    if (rows[0].status !== 'draft') throw validationError('Prestations can only be added before the proforma is issued.');
+    const proformaId = rows[0].id;
+    let vehicleId = null;
+    let vehicleSnapshot = null;
+    if (calculated.vehiclePublicId) {
+      const [vehicles] = await connection.execute('SELECT id, make, registration FROM fleet_vehicles WHERE public_id = ? FOR UPDATE', [calculated.vehiclePublicId]);
+      if (!vehicles.length) throw validationError('Selected vehicle was not found.');
+      vehicleId = vehicles[0].id;
+      vehicleSnapshot = `${vehicles[0].make} · ${vehicles[0].registration}`;
+    }
+    const [existing] = await connection.execute('SELECT COALESCE(MAX(sort_order), -1) AS lastSortOrder FROM proforma_lines WHERE proforma_id = ?', [proformaId]);
+    const sortOrder = Number(existing[0]?.lastSortOrder ?? -1) + 1;
+    if (sortOrder >= 100) throw validationError('A proforma can contain at most 100 prestations.');
+    await connection.execute(
+      `INSERT INTO proforma_lines (public_id, proforma_id, vehicle_id, vehicle_label_snapshot, description, service_date, quantity,
+        unit_price_ht_mad, vat_rate, line_subtotal_mad, line_tax_mad, line_total_mad, direct_cost_mad, margin_mad,
+        prestation_status, print_helper, invoice_helper, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [publicId(), proformaId, vehicleId, vehicleSnapshot, calculated.description, calculated.serviceDate, calculated.quantity,
+        calculated.unitPriceHtMad, calculated.vatRate, calculated.lineSubtotalMad, calculated.lineTaxMad, calculated.lineTotalMad,
+        calculated.directCostMad, calculated.marginMad, calculated.prestationStatus, calculated.printHelper, calculated.invoiceHelper, sortOrder]
+    );
+    const [totals] = await connection.execute(
+      `SELECT COALESCE(SUM(line_subtotal_mad), 0.00) AS subtotalMad, COALESCE(SUM(line_tax_mad), 0.00) AS taxTotalMad,
+              COALESCE(SUM(line_total_mad), 0.00) AS totalMad FROM proforma_lines WHERE proforma_id = ?`, [proformaId]
+    );
+    await connection.execute('UPDATE proformas SET subtotal_mad = ?, tax_total_mad = ?, total_mad = ?, updated_by = ? WHERE id = ?',
+      [totals[0].subtotalMad, totals[0].taxTotalMad, totals[0].totalMad, actorId, proformaId]);
+    return hydrate(connection, proformaId);
+  });
+}
+
+export async function markProformaPerformed(publicIdValue, actorId = null) {
+  if (!ID.test(String(publicIdValue || ''))) throw validationError('A valid proforma ID is required.');
+  return withTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!rows.length) return null;
+    if (rows[0].status !== 'issued') throw validationError('Only a numbered proforma can be marked as performed.');
+    const [lines] = await connection.execute('SELECT id FROM proforma_lines WHERE proforma_id = ? AND prestation_status <> \'cancelled\' FOR UPDATE', [rows[0].id]);
+    if (!lines.length) throw validationError('The proforma has no active prestations.');
+    await connection.execute('UPDATE proforma_lines SET prestation_status = \'completed\' WHERE proforma_id = ? AND prestation_status <> \'cancelled\'', [rows[0].id]);
+    await connection.execute('UPDATE proformas SET status = \'accepted\', issued_at = NOW(), updated_by = ? WHERE id = ?', [actorId, rows[0].id]);
+    return hydrate(connection, rows[0].id);
+  });
+}
+
 export async function listProformas({ page = 1, pageSize = 25 } = {}) {
   const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
   const safePageSize = Math.min(100, Math.max(1, Number.parseInt(pageSize, 10) || 25));
@@ -219,7 +271,8 @@ export async function validateAndNumberProforma(publicIdValue, actorId = null) {
 }
 
 export async function updateProformaStatus(publicIdValue, status, actorId = null) {
-  if (!['accepted', 'cancelled'].includes(status)) {
+  if (status !== 'cancelled') {
+    if (status === 'accepted') throw validationError('Use the performed action to confirm completed prestations.');
     if (status === 'issued') {
       throw validationError('Use the validation action to assign a proforma number before issuing.');
     }

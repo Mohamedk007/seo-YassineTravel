@@ -245,7 +245,7 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
     );
     if (!proformas.length) return null;
     const proforma = proformas[0];
-    if (proforma.status !== 'accepted') throw validationError('Only an accepted proforma can be converted into an invoice.');
+    if (proforma.status !== 'accepted') throw validationError('Only a performed proforma can be converted into an invoice.');
     const [already] = await connection.execute('SELECT id FROM invoices WHERE proforma_id = ? LIMIT 1', [proforma.id]);
     if (already.length) throw validationError('This proforma already has an invoice.');
     const [rules] = await connection.execute(
