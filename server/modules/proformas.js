@@ -218,6 +218,44 @@ export async function addProformaLine(publicIdValue, input, actorId = null) {
   });
 }
 
+export async function duplicateProformaLine(publicIdValue, linePublicIdValue, actorId = null) {
+  if (!ID.test(String(publicIdValue || '')) || !ID.test(String(linePublicIdValue || ''))) throw validationError('Valid proforma and prestation IDs are required.');
+  return withTransaction(async (connection) => {
+    const [proformas] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!proformas.length) return null;
+    if (!['draft', 'issued'].includes(proformas[0].status)) throw validationError('Prestations can only be duplicated before the proforma is performed or cancelled.');
+    const [lines] = await connection.execute(
+      `SELECT description, service_date AS serviceDate, quantity, unit_price_ht_mad AS unitPriceHtMad, vat_rate AS vatRate,
+              line_subtotal_mad AS lineSubtotalMad, line_tax_mad AS lineTaxMad, line_total_mad AS lineTotalMad,
+              vehicle_id AS vehicleId, vehicle_label_snapshot AS vehicleLabelSnapshot, direct_cost_mad AS directCostMad,
+              margin_mad AS marginMad, prestation_status AS prestationStatus, print_helper AS printHelper, invoice_helper AS invoiceHelper
+         FROM proforma_lines WHERE public_id = ? AND proforma_id = ? FOR UPDATE`, [linePublicIdValue, proformas[0].id]
+    );
+    if (!lines.length) return undefined;
+    const [existing] = await connection.execute('SELECT COALESCE(MAX(sort_order), -1) AS lastSortOrder FROM proforma_lines WHERE proforma_id = ?', [proformas[0].id]);
+    const sortOrder = Number(existing[0]?.lastSortOrder ?? -1) + 1;
+    if (sortOrder >= 100) throw validationError('A proforma can contain at most 100 prestations.');
+    const line = lines[0];
+    await connection.execute(
+      `INSERT INTO proforma_lines
+        (public_id, proforma_id, vehicle_id, vehicle_label_snapshot, description, service_date, quantity,
+         unit_price_ht_mad, vat_rate, line_subtotal_mad, line_tax_mad, line_total_mad, direct_cost_mad,
+         margin_mad, prestation_status, print_helper, invoice_helper, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [publicId(), proformas[0].id, line.vehicleId, line.vehicleLabelSnapshot, line.description, line.serviceDate, line.quantity,
+        line.unitPriceHtMad, line.vatRate, line.lineSubtotalMad, line.lineTaxMad, line.lineTotalMad, line.directCostMad,
+        line.marginMad, 'planned', line.printHelper, line.invoiceHelper, sortOrder]
+    );
+    const [totals] = await connection.execute(
+      `SELECT COALESCE(SUM(line_subtotal_mad), 0.00) AS subtotalMad, COALESCE(SUM(line_tax_mad), 0.00) AS taxTotalMad,
+              COALESCE(SUM(line_total_mad), 0.00) AS totalMad FROM proforma_lines WHERE proforma_id = ?`, [proformas[0].id]
+    );
+    await connection.execute('UPDATE proformas SET subtotal_mad = ?, tax_total_mad = ?, total_mad = ?, updated_by = ? WHERE id = ?',
+      [totals[0].subtotalMad, totals[0].taxTotalMad, totals[0].totalMad, actorId, proformas[0].id]);
+    return hydrate(connection, proformas[0].id);
+  });
+}
+
 export async function markProformaPerformed(publicIdValue, actorId = null) {
   if (!ID.test(String(publicIdValue || ''))) throw validationError('A valid proforma ID is required.');
   return withTransaction(async (connection) => {

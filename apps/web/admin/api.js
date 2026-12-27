@@ -84,6 +84,7 @@ export const api = {
 	deleteProforma: (publicId, body) => request('DELETE', `/proformas/${encodeURIComponent(publicId)}`, body),
 	deleteProformas: (publicIds, body) => request('DELETE', '/proformas', { ...body, publicIds }),
 	addProformaLine: (publicId, body) => request('POST', `/proformas/${encodeURIComponent(publicId)}/lines`, body),
+	duplicateProformaLine: (publicId, linePublicId) => request('POST', `/proformas/${encodeURIComponent(publicId)}/lines/${encodeURIComponent(linePublicId)}/duplicate`, {}),
 	markProformaPerformed: (publicId) => request('PATCH', `/proformas/${encodeURIComponent(publicId)}/performed`, {}),
 	validateProforma: (publicId) => request('PATCH', `/proformas/${encodeURIComponent(publicId)}/validate`, {}),
 	updateProformaStatus: (publicId, status) => request('PATCH', `/proformas/${encodeURIComponent(publicId)}/status`, { status }),
