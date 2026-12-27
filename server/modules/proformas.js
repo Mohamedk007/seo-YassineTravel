@@ -6,9 +6,18 @@ const CUSTOMER_ID = /^[a-f0-9]{26}$/i;
 const MONEY = /^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/;
 const QTY = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 const RATE = /^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PRESTATION_STATUSES = new Set(['planned', 'confirmed', 'completed', 'cancelled']);
 const MAX_CENTS = 999999999999n;
 function publicId() { return crypto.randomBytes(16).toString('hex'); }
 function validationError(message) { const error = new Error(message); error.code = 'VALIDATION'; error.details = [message]; return error; }
+function ensureMoneyCapacity(value, label) {
+  if (value > MAX_CENTS) throw validationError(`${label} exceeds the supported MAD amount.`);
+  return value;
+}
+function money(cents) { return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`; }
+function decimalText(hundredths) { return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, '0')}`; }
+function roundRatio(numerator, denominator) { return (numerator + denominator / 2n) / denominator; }
 function decimalHundredths(value, label, pattern) {
   const text = String(value ?? '');
   if (!pattern.test(text)) throw validationError(`${label} must be a valid decimal with at most two decimals.`);
@@ -22,15 +31,38 @@ function decimalCents(value, label) {
   if (cents > MAX_CENTS) throw validationError(`${label} exceeds the supported MAD amount.`);
   return cents;
 }
-function ensureMoneyCapacity(value, label) {
-  if (value > MAX_CENTS) throw validationError(`${label} exceeds the supported MAD amount.`);
+function validDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !DATE.test(value)) throw validationError('Service date must use YYYY-MM-DD.');
+  const parsed = new Date(`${value}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) throw validationError('Service date is invalid.');
   return value;
 }
-function money(cents) { return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`; }
-function decimalText(hundredths) { return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, '0')}`; }
-function roundRatio(numerator, denominator) { return (numerator + denominator / 2n) / denominator; }
 
-export function calculateProformaLine(line, index = 0) {
+function cleanHelper(value, label) {
+  if (value === null || value === undefined || value === '') return null;
+  const text = String(value).trim();
+  if (text.length > 255) throw validationError(`${label} must be 255 characters or fewer.`);
+  return text || null;
+}
+
+function prestationStatus(value) {
+  const status = value === undefined || value === null || value === '' ? 'planned' : String(value).trim();
+  if (!PRESTATION_STATUSES.has(status)) throw validationError('Prestation status is invalid.');
+  return status;
+}
+
+function decimalCost(value, label) {
+  if (value === null || value === undefined || value === '') return 0n;
+  return decimalCents(value, label);
+}
+
+function hasPrestationInput(line) {
+  return ['serviceDate', 'directCostMad', 'prestationStatus', 'printHelper', 'invoiceHelper']
+    .some((key) => Object.prototype.hasOwnProperty.call(line, key));
+}
+
+function calculateProformaLineInternal(line, index = 0) {
   if (!line || typeof line !== 'object' || Array.isArray(line)) throw validationError(`Line ${index + 1} must be an object.`);
   const description = typeof line.description === 'string' ? line.description.trim() : '';
   if (!description || description.length > 500) throw validationError(`Line ${index + 1} description is required and must be 500 characters or fewer.`);
@@ -42,18 +74,33 @@ export function calculateProformaLine(line, index = 0) {
   const subtotal = ensureMoneyCapacity(roundRatio(unitCents * quantityHundredths, 100n), `Line ${index + 1} subtotal`);
   const tax = ensureMoneyCapacity(roundRatio(subtotal * vatHundredths, 10000n), `Line ${index + 1} VAT`);
   const total = ensureMoneyCapacity(subtotal + tax, `Line ${index + 1} total`);
+  const directCost = decimalCost(line.directCostMad, `Line ${index + 1} direct cost`);
+  const margin = total - directCost;
   const vehiclePublicId = line.vehiclePublicId ? String(line.vehiclePublicId) : null;
   if (vehiclePublicId && !ID.test(vehiclePublicId)) throw validationError(`Line ${index + 1} vehicle ID is invalid.`);
   return {
     description,
+    serviceDate: validDate(line.serviceDate),
     quantity: decimalText(quantityHundredths),
     unitPriceHtMad: money(unitCents),
     vatRate: decimalText(vatHundredths),
     lineSubtotalMad: money(subtotal),
     lineTaxMad: money(tax),
     lineTotalMad: money(total),
+    directCostMad: money(directCost),
+    marginMad: money(margin),
+    prestationStatus: prestationStatus(line.prestationStatus),
+    printHelper: cleanHelper(line.printHelper, 'Print helper'),
+    invoiceHelper: cleanHelper(line.invoiceHelper, 'Invoice helper'),
     vehiclePublicId,
   };
+}
+
+export function calculateProformaLine(line, index = 0) {
+  const normalized = calculateProformaLineInternal(line, index);
+  if (hasPrestationInput(line)) return normalized;
+  const { serviceDate, directCostMad, marginMad, prestationStatus, printHelper, invoiceHelper, ...legacy } = normalized;
+  return legacy;
 }
 
 export function calculateProforma(lines) {
@@ -84,7 +131,9 @@ async function hydrate(connection, id) {
   const [lines] = await connection.execute(
     `SELECT l.public_id AS publicId, l.description, l.quantity, l.unit_price_ht_mad AS unitPriceHtMad,
             l.vat_rate AS vatRate, l.line_subtotal_mad AS lineSubtotalMad, l.line_tax_mad AS lineTaxMad,
-            l.line_total_mad AS lineTotalMad, l.vehicle_label_snapshot AS vehicleLabelSnapshot
+            l.line_total_mad AS lineTotalMad, l.vehicle_label_snapshot AS vehicleLabelSnapshot,
+            l.service_date AS serviceDate, l.direct_cost_mad AS directCostMad, l.margin_mad AS marginMad,
+            l.prestation_status AS prestationStatus, l.print_helper AS printHelper, l.invoice_helper AS invoiceHelper
        FROM proforma_lines l WHERE l.proforma_id = ? ORDER BY l.sort_order, l.id`, [id]
   );
   return { ...headers[0], lines };
@@ -94,6 +143,10 @@ export async function createProforma(input, actorId = null) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw validationError('Proforma data must be an object.');
   const customerPublicId = validateCustomerId(input.customerPublicId);
   const calculated = calculateProforma(input.lines);
+  const persistedLines = input.lines.map((line, index) => {
+    if (hasPrestationInput(line)) return calculated.lines[index];
+    return calculateProformaLineInternal(line, index);
+  });
   const proformaId = publicId();
   return withTransaction(async (connection) => {
     const [customers] = await connection.execute('SELECT id FROM customers WHERE public_id = ? FOR UPDATE', [customerPublicId]);
@@ -103,7 +156,7 @@ export async function createProforma(input, actorId = null) {
        VALUES (?, NULL, ?, 'draft', 'MAD', ?, ?, ?, ?, ?)`,
       [proformaId, customers[0].id, calculated.subtotalMad, calculated.taxTotalMad, calculated.totalMad, actorId, actorId]
     );
-    for (const [sortOrder, line] of calculated.lines.entries()) {
+    for (const [sortOrder, line] of persistedLines.entries()) {
       let vehicleId = null;
       let vehicleSnapshot = null;
       if (line.vehiclePublicId) {
@@ -113,9 +166,14 @@ export async function createProforma(input, actorId = null) {
         vehicleSnapshot = `${vehicles[0].make} · ${vehicles[0].registration}`;
       }
       await connection.execute(
-        `INSERT INTO proforma_lines (public_id, proforma_id, vehicle_id, vehicle_label_snapshot, description, quantity, unit_price_ht_mad, vat_rate, line_subtotal_mad, line_tax_mad, line_total_mad, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [publicId(), created.insertId, vehicleId, vehicleSnapshot, line.description, line.quantity, line.unitPriceHtMad, line.vatRate, line.lineSubtotalMad, line.lineTaxMad, line.lineTotalMad, sortOrder]
+        `INSERT INTO proforma_lines
+          (public_id, proforma_id, vehicle_id, vehicle_label_snapshot, description, service_date, quantity,
+           unit_price_ht_mad, vat_rate, line_subtotal_mad, line_tax_mad, line_total_mad, direct_cost_mad,
+           margin_mad, prestation_status, print_helper, invoice_helper, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [publicId(), created.insertId, vehicleId, vehicleSnapshot, line.description, line.serviceDate, line.quantity,
+          line.unitPriceHtMad, line.vatRate, line.lineSubtotalMad, line.lineTaxMad, line.lineTotalMad,
+          line.directCostMad, line.marginMad, line.prestationStatus, line.printHelper, line.invoiceHelper, sortOrder]
       );
     }
     return hydrate(connection, created.insertId);

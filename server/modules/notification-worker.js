@@ -80,6 +80,7 @@ export function formatLeadEmail(payload = {}) {
     ['Name', payload.name],
     ['Email', payload.email],
     ['Phone', payload.phone],
+    ['Service / tour', payload.tourTitle || payload.serviceDescription || payload.tourId],
     ['Requested dates', payload.requestedDates],
     ['Passengers', payload.passengers],
     ...(transfer ? [

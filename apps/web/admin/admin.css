@@ -1270,6 +1270,31 @@ textarea:focus-visible {
 .adm-search-results button span:last-child { grid-column: 2; color: var(--adm-muted); font-size: 12px; }
 .adm-search-type { grid-row: span 2; color: var(--adm-accent); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 
+.adm-today-kpis {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px;
+	margin: 0 0 16px;
+}
+
+.adm-today-kpi {
+	min-width: 0;
+	padding: 14px;
+	background: var(--adm-panel);
+	border: 1px solid var(--adm-line);
+	border-radius: var(--adm-radius);
+	box-shadow: 0 4px 16px rgba(67, 45, 28, 0.035);
+}
+
+.adm-today-kpi span,
+.adm-today-kpi small { display: block; color: var(--adm-muted); }
+.adm-today-kpi span { font-size: 12px; font-weight: 600; }
+.adm-today-kpi strong { display: block; margin: 8px 0 3px; font-size: 21px; line-height: 1.1; }
+.adm-today-kpi small { font-size: 11px; }
+.adm-today-summary { margin: 0 0 16px; }
+.adm-today-summary .adm-table { min-width: 700px; }
+.adm-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
 .adm-today-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1297,6 +1322,7 @@ textarea:focus-visible {
 .adm-state-warning { padding: 12px; border-radius: 8px; background: #fff7e6; color: #7a5200; font-size: 13px; }
 
 @media (max-width: 700px) {
+	.adm-today-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.adm-today-grid { grid-template-columns: 1fr; }
 	.adm-today-section { padding: 15px; }
 	.adm-search-results { position: static; margin-top: 8px; box-shadow: none; }

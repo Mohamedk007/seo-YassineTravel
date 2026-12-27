@@ -41,6 +41,34 @@ function formatDashboardDate(value) {
 	catch { return String(value); }
 }
 
+function formatMad(value) {
+	return `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))} MAD`;
+}
+
+const MONTH_LABELS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+
+function DashboardKpis({ data }) {
+	const finance = data?.unpaidAmounts?.totals;
+	const totals = data?.summaries?.totals;
+	const fleet = data?.vehicleDocuments?.totals;
+	const cards = [
+		['TTC prestations', formatMad(totals?.totalTtcMad), 'Chiffre d’affaires prestation'],
+		['Coûts directs', formatMad(totals?.directCostsMad), 'Coûts saisis sur les prestations'],
+		['Marge brute', formatMad(totals?.grossMarginMad), 'TTC moins coûts directs'],
+		['Résultat estimé', formatMad(totals?.estimatedResultMad), 'Marge brute moins maintenance'],
+		['Encaissé', formatMad(finance?.collectedMad), 'Factures et remboursements'],
+		['À recouvrer', formatMad(finance?.outstandingMad), 'Soldes de factures'],
+		['Prestations', String(totals?.prestations ?? '—'), 'Hors prestations annulées'],
+		['Véhicules actifs', String(fleet?.activeVehicles ?? '—'), `${fleet?.alerts ?? 0} alerte(s) document`],
+	];
+	return <section className="adm-today-kpis" aria-label="Indicateurs du tableau de bord">{cards.map(([label, value, note]) => <article className="adm-today-kpi" key={label}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</section>;
+}
+
+function DashboardMonthlySummary({ data }) {
+	if (!data?.summaries?.available) return null;
+	return <section className="adm-today-section adm-today-summary"><div className="adm-today-section-head"><div><h3>Synthèse annuelle {data.year}</h3><p className="adm-muted adm-small">Prestations, coûts directs, marge et maintenance par mois.</p></div><span className="adm-muted adm-small">{data.summaries.totals?.prestations ?? 0} prestations</span></div><div className="adm-table-scroll"><table className="adm-table"><caption className="adm-sr-only">Synthèse mensuelle des prestations et de la maintenance</caption><thead><tr><th>Mois</th><th>Prestations</th><th>Total TTC</th><th>Coûts directs</th><th>Marge brute</th><th>Maintenance</th></tr></thead><tbody>{(data.summaries.months || []).map((row) => <tr key={row.month}><th scope="row">{MONTH_LABELS[row.month - 1]}</th><td>{row.prestations}</td><td>{formatMad(row.totalTtcMad)}</td><td>{formatMad(row.directCostsMad)}</td><td>{formatMad(row.grossMarginMad)}</td><td>{formatMad(row.maintenanceMad)}</td></tr>)}</tbody></table></div></section>;
+}
+
 function DashboardSection({ title, description, state, onOpen, renderItem, emptyMessage }) {
 	return <section className="adm-today-section">
 		<div className="adm-today-section-head"><div><h3>{title}</h3><p className="adm-muted adm-small">{description}</p></div>{state?.available && state.total > state.items.length ? <button className="adm-link" type="button" onClick={onOpen}>Voir tout</button> : null}</div>
@@ -83,6 +111,8 @@ function TodayPage({ session, navigate }) {
 			{results ? <div className="adm-search-results" role="region" aria-label="Résultats de recherche">{results.results.length ? results.results.map((result) => <button type="button" key={`${result.type}-${result.publicId}`} onClick={() => openResult(result)}><span className="adm-search-type">{result.type === 'lead' ? 'Demande' : result.type === 'booking' ? 'Réservation' : 'Client'}</span><strong>{result.title}</strong><span>{result.subtitle || result.status || result.publicId}</span></button>) : <p className="adm-muted adm-state">Aucun résultat.</p>}</div> : null}
 		</div>
 		{error ? <div className="adm-alert adm-alert-error"><strong>{error}</strong><button className="adm-btn adm-btn-small" type="button" onClick={load}>Réessayer</button></div> : null}
+		{data ? <DashboardKpis data={data} /> : null}
+		{data ? <DashboardMonthlySummary data={data} /> : null}
 		<div className="adm-today-grid">
 			<DashboardSection title="Nouvelles demandes" description="À traiter en priorité" state={data?.newLeads} onOpen={() => navigate({ type: 'leads' })} emptyMessage="Aucune nouvelle demande." renderItem={(lead) => <li key={lead.publicId} className="adm-today-item"><button type="button" onClick={() => navigate({ type: 'leads', publicId: lead.publicId })}><strong>{lead.fullName}</strong><span>{lead.email || lead.phone || 'Contact non renseigné'}</span><small>{lead.source} · {formatDate(lead.createdAt)}</small></button></li>} />
 			<DashboardSection title="Prochains voyages" description="Réservations dans les 90 prochains jours" state={data?.upcomingTrips} onOpen={() => navigate({ type: 'bookings' })} emptyMessage="Aucun voyage à venir." renderItem={(booking) => <li key={booking.publicId} className="adm-today-item"><button type="button" onClick={() => navigate({ type: 'bookings', publicId: booking.publicId })}><strong>{booking.customerName || booking.staticTourId}</strong><span>{formatDashboardDate(booking.startDate)} · {booking.partySize} voyageur{booking.partySize === 1 ? '' : 's'}</span><small>{booking.status}</small></button></li>} />
@@ -148,15 +178,48 @@ function ProformasPage({ canWrite = false, canFinanceWrite = false }) {
 	const [customers, setCustomers] = useState([]);
 	const [vehicles, setVehicles] = useState([]);
 	const [error, setError] = useState('');
+	const [customerError, setCustomerError] = useState('');
+	const [loadingCustomers, setLoadingCustomers] = useState(true);
 	const [busy, setBusy] = useState(false);
-	const load = useCallback(async () => { try { const [proformas, clientOptions, fleet] = await Promise.all([api.listProformas(), api.listCustomerOptions(), api.listFleet()]); setData(proformas); setCustomers(clientOptions.customers); setVehicles(fleet.vehicles); setError(''); } catch (err) { setError(err.message); } }, []);
+	const load = useCallback(async () => {
+		setLoadingCustomers(true);
+		try {
+			const [proformas, clientOptions, fleet] = await Promise.all([api.listProformas(), api.listCustomerOptions(), api.listFleet()]);
+			setData(proformas);
+			setCustomers(Array.isArray(clientOptions.customers) ? clientOptions.customers : []);
+			setVehicles(fleet.vehicles);
+			setError('');
+			setCustomerError('');
+		} catch (err) {
+			setError(err.message);
+			setCustomerError(err.message);
+		} finally {
+			setLoadingCustomers(false);
+		}
+	}, []);
 	useEffect(() => { load(); }, [load]);
 	const changeStatus = async (proforma, status) => { try { setError(''); await api.updateProformaStatus(proforma.publicId, status); await load(); } catch (err) { setError(err.message); } };
 	const validate = async (proforma) => { try { setError(''); await api.validateProforma(proforma.publicId); await load(); } catch (err) { setError(err.message); } };
 	const convertToInvoice = async (proforma) => { try { setError(''); await api.convertProformaToInvoice(proforma.publicId); await load(); } catch (err) { setError(err.message); } };
-	const submit = async (event) => { event.preventDefault(); setBusy(true); setError(''); try { const form = new FormData(event.currentTarget); const created = await api.createProforma({ customerPublicId: form.get('customerPublicId'), lines: [{ description: form.get('description'), quantity: form.get('quantity'), unitPriceHtMad: form.get('unitPriceHtMad'), vatRate: form.get('vatRate'), vehiclePublicId: form.get('vehiclePublicId') || null }] }); setData((current) => ({ ...current, proformas: [created, ...(current?.proformas || [])] })); event.currentTarget.reset(); } catch (err) { setError(err.message); } finally { setBusy(false); } };
+	const submit = async (event) => {
+		event.preventDefault();
+		const form = new FormData(event.currentTarget);
+		const customerPublicId = String(form.get('customerPublicId') || '');
+		if (!/^[a-f0-9]{26}$/i.test(customerPublicId)) {
+			setError('Sélectionnez un client valide avant de créer la proforma.');
+			return;
+		}
+		setBusy(true);
+		setError('');
+		try {
+			const created = await api.createProforma({ customerPublicId, lines: [{ description: form.get('description'), serviceDate: form.get('serviceDate') || null, quantity: form.get('quantity'), unitPriceHtMad: form.get('unitPriceHtMad'), vatRate: form.get('vatRate'), directCostMad: form.get('directCostMad') || '0', prestationStatus: form.get('prestationStatus'), printHelper: form.get('printHelper') || null, invoiceHelper: form.get('invoiceHelper') || null, vehiclePublicId: form.get('vehiclePublicId') || null }] });
+			setData((current) => ({ ...current, proformas: [created, ...(current?.proformas || [])] }));
+			event.currentTarget.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
 	const print = async (id) => { try { const p = await api.getProforma(id); const w = window.open('', '_blank'); if (!w) throw new Error('Autorisez la fenêtre d’impression.'); w.opener = null; const rows = p.lines.map((line) => `<tr><td>${escapeHtml(line.description)}</td><td>${escapeHtml(line.quantity)}</td><td>${escapeHtml(line.unitPriceHtMad)}</td><td>${escapeHtml(line.vatRate)}%</td><td>${escapeHtml(line.lineTotalMad)}</td></tr>`).join(''); w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>${escapeHtml(p.proformaNumber)}</title><style>body{font:15px Arial;margin:40px;color:#222}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{border-bottom:1px solid #bbb;padding:10px;text-align:left}.total{text-align:right}button{padding:10px}</style><h1>Proforma ${escapeHtml(p.proformaNumber)}</h1><p>Document provisoire · MAD</p><h2>${escapeHtml(p.customerName)}</h2><p>${escapeHtml(p.customerAddress || '')} ${escapeHtml(p.customerCity || '')} · ICE ${escapeHtml(p.customerIce || '—')}</p><table><thead><tr><th>Description</th><th>Qté</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead><tbody>${rows}</tbody></table><p class="total">Total HT : ${escapeHtml(p.subtotalMad)} MAD<br>TVA : ${escapeHtml(p.taxTotalMad)} MAD<br><strong>Total TTC : ${escapeHtml(p.totalMad)} MAD</strong></p><button onclick="window.print()">Imprimer / Enregistrer en PDF</button></html>`); w.document.close(); } catch (err) { setError(err.message); } };
-	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Proformas</h2><p className="adm-muted adm-small">Documents provisoires · montants MAD</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submit}><h3>Nouvelle proforma</h3><label className="adm-label">Client<select className="adm-input" name="customerPublicId" required><option value="">Choisir…</option>{customers.map((customer) => <option key={customer.publicId} value={customer.publicId}>{customer.fullName}</option>)}</select></label><label className="adm-label">Description<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Quantité<input className="adm-input" name="quantity" defaultValue="1" inputMode="decimal" required /></label><label className="adm-label">Prix unitaire HT (MAD)<input className="adm-input" name="unitPriceHtMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" defaultValue="0" inputMode="decimal" required /></label><label className="adm-label">Véhicule (facultatif)<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Création…' : 'Créer brouillon'}</button></form> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Référence</th><th>Client</th><th>Statut</th><th>Total MAD</th><th>Créée</th><th>Document</th></tr></thead><tbody>{data.proformas.map((p) => <tr key={p.publicId}><td>{p.proformaNumber || 'Brouillon · sans numéro'}{p.enquiryReference ? <><br /><span className="adm-muted adm-small">{p.enquiryReference}</span></> : null}</td><td>{p.customerName}</td><td>{p.status}</td><td>{p.totalMad}</td><td>{formatDate(p.createdAt)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => print(p.publicId)}>Imprimer / PDF</button>{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => validate(p)}>Valider · attribuer PF</button> : null}{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'cancelled')}>Annuler</button> : null}{canWrite && p.status === 'issued' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'accepted')}>Accepter</button> : null}{canFinanceWrite && canWrite && p.status === 'accepted' ? <button className="adm-btn adm-btn-small adm-btn-primary" type="button" onClick={() => convertToInvoice(p)}>Créer la facture</button> : null}</td></tr>)}</tbody></table>{data.proformas.length === 0 ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}</div>;
+	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Proformas</h2><p className="adm-muted adm-small">Documents provisoires · montants MAD</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submit}><h3>Nouvelle proforma</h3><label className="adm-label">Client<select className="adm-input" name="customerPublicId" required disabled={loadingCustomers || customers.length === 0}><option value="">{loadingCustomers ? 'Chargement des clients…' : customers.length === 0 ? 'Aucun client disponible' : 'Choisir…'}</option>{customers.map((customer) => <option key={customer.publicId} value={customer.publicId}>{customer.fullName}{customer.email ? ` · ${customer.email}` : ''}</option>)}</select></label>{customerError ? <div className="adm-alert adm-alert-error">Impossible de charger les clients. <button className="adm-link" type="button" onClick={load}>Réessayer</button></div> : null}<label className="adm-label">Description<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Date de prestation<input className="adm-input" name="serviceDate" type="date" /></label><label className="adm-label">Quantité<input className="adm-input" name="quantity" defaultValue="1" inputMode="decimal" required /></label><label className="adm-label">Prix unitaire HT (MAD)<input className="adm-input" name="unitPriceHtMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" defaultValue="0" inputMode="decimal" required /></label><label className="adm-label">Coûts directs (MAD)<input className="adm-input" name="directCostMad" defaultValue="0" inputMode="decimal" /></label><label className="adm-label">Statut<select className="adm-input" name="prestationStatus" defaultValue="planned"><option value="planned">Prévue</option><option value="confirmed">Confirmée</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select></label><label className="adm-label">Véhicule (facultatif)<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><label className="adm-label">Aide impression<input className="adm-input" name="printHelper" maxLength="255" /></label><label className="adm-label">Aide facture<input className="adm-input" name="invoiceHelper" maxLength="255" /></label><button className="adm-btn adm-btn-primary" disabled={busy || loadingCustomers || customers.length === 0}>{busy ? 'Création…' : 'Créer brouillon'}</button></form> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Référence</th><th>Client</th><th>Statut</th><th>Total MAD</th><th>Créée</th><th>Document</th></tr></thead><tbody>{data.proformas.map((p) => <tr key={p.publicId}><td>{p.proformaNumber || 'Brouillon · sans numéro'}{p.enquiryReference ? <><br /><span className="adm-muted adm-small">{p.enquiryReference}</span></> : null}</td><td>{p.customerName}</td><td>{p.status}</td><td>{p.totalMad}</td><td>{formatDate(p.createdAt)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => print(p.publicId)}>Imprimer / PDF</button>{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => validate(p)}>Valider · attribuer PF</button> : null}{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'cancelled')}>Annuler</button> : null}{canWrite && p.status === 'issued' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'accepted')}>Accepter</button> : null}{canFinanceWrite && canWrite && p.status === 'accepted' ? <button className="adm-btn adm-btn-small adm-btn-primary" type="button" onClick={() => convertToInvoice(p)}>Créer la facture</button> : null}</td></tr>)}</tbody></table>{data.proformas.length === 0 ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}</div>;
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
 

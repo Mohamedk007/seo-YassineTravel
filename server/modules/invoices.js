@@ -9,6 +9,7 @@ const QTY = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 const MAX_CENTS = 999999999999n;
 const ROUNDING_MODES = new Set(['half_up', 'half_even', 'down']);
 const PAYMENT_TYPES = new Set(['payment', 'refund']);
+const PRESTATION_STATUSES = new Set(['planned', 'confirmed', 'completed', 'cancelled']);
 
 function publicId() { return crypto.randomBytes(16).toString('hex'); }
 function validationError(message) { const error = new Error(message); error.code = 'VALIDATION'; error.details = [message]; return error; }
@@ -65,8 +66,10 @@ export function calculateInvoiceLine(line, roundingMode = 'half_up', index = 0) 
   const subtotal = ensureCapacity(roundRatio(unitCents * quantityHundredths, 100n, roundingMode), `Line ${index + 1} subtotal`);
   const tax = ensureCapacity(roundRatio(subtotal * vatHundredths, 10000n, roundingMode), `Line ${index + 1} VAT`);
   const total = ensureCapacity(subtotal + tax, `Line ${index + 1} total`);
-  return {
+  const normalized = {
     description,
+    ...normalizePrestation(line, index, money(total)),
+    serviceDate: line.serviceDate ? String(line.serviceDate).slice(0, 10) : null,
     quantity: decimalText(quantityHundredths),
     unitPriceHtMad: money(unitCents),
     vatRate: decimalText(vatHundredths),
@@ -76,6 +79,9 @@ export function calculateInvoiceLine(line, roundingMode = 'half_up', index = 0) 
     lineTaxMad: money(tax),
     lineTotalMad: money(total),
   };
+  if (hasPrestationInput(line)) return normalized;
+  const { serviceDate, directCostMad, marginMad, prestationStatus, printHelper, invoiceHelper, ...legacy } = normalized;
+  return legacy;
 }
 
 export function calculateInvoice(lines, roundingMode = 'half_up') {
@@ -89,6 +95,37 @@ export function calculateInvoice(lines, roundingMode = 'half_up') {
 function parseJson(value, fallback) {
   if (value && typeof value === 'object') return value;
   try { return JSON.parse(String(value)); } catch { return fallback; }
+}
+
+function hasPrestationInput(line) {
+  return ['serviceDate', 'directCostMad', 'prestationStatus', 'printHelper', 'invoiceHelper']
+    .some((key) => Object.prototype.hasOwnProperty.call(line, key));
+}
+
+function normalizePrestation(line, index, lineTotal) {
+  const serviceDate = line.serviceDate == null || line.serviceDate === '' ? null : String(line.serviceDate).slice(0, 10);
+  if (serviceDate && (!DATE.test(serviceDate) || Number.isNaN(new Date(`${serviceDate}T12:00:00Z`).getTime()))) {
+    throw validationError(`Line ${index + 1} service date is invalid.`);
+  }
+  const directCost = decimal(line.directCostMad ?? '0.00', `Line ${index + 1} direct cost`, MONEY);
+  const total = decimal(lineTotal, `Line ${index + 1} total`, MONEY);
+  const margin = total - directCost;
+  const status = line.prestationStatus == null || line.prestationStatus === '' ? 'planned' : String(line.prestationStatus);
+  if (!PRESTATION_STATUSES.has(status)) throw validationError(`Line ${index + 1} prestation status is invalid.`);
+  const helper = (value, label) => {
+    if (value == null || value === '') return null;
+    const text = String(value).trim();
+    if (text.length > 255) throw validationError(`${label} must be 255 characters or fewer.`);
+    return text || null;
+  };
+  return {
+    serviceDate,
+    directCostMad: money(directCost),
+    marginMad: money(margin),
+    prestationStatus: status,
+    printHelper: helper(line.printHelper, `Line ${index + 1} print helper`),
+    invoiceHelper: helper(line.invoiceHelper, `Line ${index + 1} invoice helper`),
+  };
 }
 
 function mapPayment(row) {
@@ -149,6 +186,8 @@ async function hydrateInvoice(connection, id) {
   const [lines] = await connection.execute(
     `SELECT public_id AS publicId, description, quantity, unit_price_ht_mad AS unitPriceHtMad,
             vat_rate AS vatRate, tax_treatment AS taxTreatment, vehicle_label_snapshot AS vehicleLabelSnapshot,
+            service_date AS serviceDate, direct_cost_mad AS directCostMad, margin_mad AS marginMad,
+            prestation_status AS prestationStatus, print_helper AS printHelper, invoice_helper AS invoiceHelper,
             line_subtotal_mad AS lineSubtotalMad, line_tax_mad AS lineTaxMad, line_total_mad AS lineTotalMad,
             sort_order AS sortOrder FROM invoice_lines WHERE invoice_id = ? ORDER BY sort_order, id`, [id]
   );
@@ -220,8 +259,10 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
       ...rules[0], vatRates: parseJson(rules[0].vatRates, []), legalFields: parseJson(rules[0].legalFields, {}),
     };
     const [rawLines] = await connection.execute(
-      `SELECT description, quantity, unit_price_ht_mad AS unitPriceHtMad, vat_rate AS vatRate,
-              vehicle_label_snapshot AS vehicleLabelSnapshot, sort_order AS sortOrder
+              `SELECT description, service_date AS serviceDate, quantity, unit_price_ht_mad AS unitPriceHtMad, vat_rate AS vatRate,
+              vehicle_label_snapshot AS vehicleLabelSnapshot, direct_cost_mad AS directCostMad, margin_mad AS marginMad,
+              prestation_status AS prestationStatus, print_helper AS printHelper, invoice_helper AS invoiceHelper,
+              sort_order AS sortOrder
          FROM proforma_lines WHERE proforma_id = ? ORDER BY sort_order, id`, [proforma.id]
     );
     if (!rawLines.length) throw validationError('The proforma has no lines.');
@@ -265,11 +306,14 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
     );
     for (const [sortOrder, line] of calculated.lines.entries()) {
       await connection.execute(
-        `INSERT INTO invoice_lines (public_id, invoice_id, description, quantity, unit_price_ht_mad, vat_rate, tax_treatment,
-          vehicle_label_snapshot, line_subtotal_mad, line_tax_mad, line_total_mad, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [publicId(), inserted.insertId, line.description, line.quantity, line.unitPriceHtMad, line.vatRate, line.taxTreatment,
-          line.vehicleLabelSnapshot, line.lineSubtotalMad, line.lineTaxMad, line.lineTotalMad, sortOrder]
+        `INSERT INTO invoice_lines
+          (public_id, invoice_id, description, service_date, quantity, unit_price_ht_mad, vat_rate, tax_treatment,
+           vehicle_label_snapshot, line_subtotal_mad, line_tax_mad, line_total_mad, direct_cost_mad, margin_mad,
+           prestation_status, print_helper, invoice_helper, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [publicId(), inserted.insertId, line.description, line.serviceDate, line.quantity, line.unitPriceHtMad, line.vatRate,
+          line.taxTreatment, line.vehicleLabelSnapshot, line.lineSubtotalMad, line.lineTaxMad, line.lineTotalMad,
+          line.directCostMad, line.marginMad, line.prestationStatus, line.printHelper, line.invoiceHelper, sortOrder]
       );
     }
     return hydrateInvoice(connection, inserted.insertId);

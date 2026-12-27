@@ -44,6 +44,10 @@ test('mail formatter includes transfer details and escapes user-provided HTML', 
   assert.match(email.html, /&lt;img/);
 });
 
+test('mail formatter includes the requested tour name', () => {
+  const email = formatLeadEmail({ source: 'quote', tourTitle: 'Atlas day tour', name: 'Guest' });
+  assert.match(email.text, /Service \/ tour: Atlas day tour/);
+});
 test('newsletter formatter creates a safe staff alert', () => {
   const email = formatNewsletterEmail({ email: '<subscriber@example.com>', locale: 'fr', source: 'newsletter' });
   assert.match(email.subject, /newsletter/i);

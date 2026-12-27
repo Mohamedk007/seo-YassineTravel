@@ -9,6 +9,7 @@ const fleetMigrationPath = path.join(process.cwd(), 'server', 'migrations', '007
 const proformaMigrationPath = path.join(process.cwd(), 'server', 'migrations', '008_clients_proformas_fleet.sql');
 const invoiceMigrationPath = path.join(process.cwd(), 'server', 'migrations', '009_invoices_payments_tax_rules.sql');
 const requestMigrationPath = path.join(process.cwd(), 'server', 'migrations', '010_request_to_proforma.sql');
+const prestationMigrationPath = path.join(process.cwd(), 'server', 'migrations', '011_prestation_line_fields.sql');
 
 function splitSqlStatements(sql) {
   const statements = [];
@@ -80,6 +81,21 @@ test('invoice migration keeps tax rules, transactional sequences, snapshots and 
 });
 
 
+test('prestation migration adds linked service fields and invariants to both line snapshots', async () => {
+  const sql = await readFile(prestationMigrationPath, 'utf8');
+  const statements = splitSqlStatements(sql);
+  assert.equal((sql.match(/ADD COLUMN service_date DATE NULL/g) || []).length, 2);
+  assert.equal((sql.match(/ADD COLUMN direct_cost_mad DECIMAL\(12,2\)/g) || []).length, 2);
+  assert.equal((sql.match(/ADD COLUMN margin_mad DECIMAL\(12,2\)/g) || []).length, 2);
+  assert.equal((sql.match(/ADD COLUMN prestation_status VARCHAR\(24\)/g) || []).length, 2);
+  assert.equal((sql.match(/ADD COLUMN print_helper VARCHAR\(255\)/g) || []).length, 2);
+  assert.equal((sql.match(/ADD COLUMN invoice_helper VARCHAR\(255\)/g) || []).length, 2);
+  assert.ok(statements.some((statement) => statement.includes('proforma_lines_service_date_idx')));
+  assert.ok(statements.some((statement) => statement.includes('invoice_lines_service_date_idx')));
+  assert.match(sql, /proforma_lines_margin_ck CHECK \(margin_mad = line_total_mad - direct_cost_mad\)/);
+  assert.match(sql, /invoice_lines_margin_ck CHECK \(margin_mad = line_total_mad - direct_cost_mad\)/);
+  assert.match(sql, /prestation_status IN \('planned', 'confirmed', 'completed', 'cancelled'\)/);
+});
 test('request workflow migration supports readable enquiries and unnumbered drafts', async () => {
   const sql = await readFile(requestMigrationPath, 'utf8');
   const statements = splitSqlStatements(sql);
