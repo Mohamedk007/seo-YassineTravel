@@ -256,6 +256,69 @@ export async function duplicateProformaLine(publicIdValue, linePublicIdValue, ac
   });
 }
 
+export async function updateProformaLine(publicIdValue, linePublicIdValue, input, actorId = null) {
+  if (!ID.test(String(publicIdValue || '')) || !ID.test(String(linePublicIdValue || ''))) throw validationError('Valid proforma and prestation IDs are required.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw validationError('Prestation data must be an object.');
+  return withTransaction(async (connection) => {
+    const [proformas] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!proformas.length) return null;
+    if (!['draft', 'issued'].includes(proformas[0].status)) throw validationError('Prestations can only be edited before the proforma is performed or cancelled.');
+    const [lines] = await connection.execute(
+      `SELECT description, DATE_FORMAT(service_date, '%Y-%m-%d') AS serviceDate, quantity, unit_price_ht_mad AS unitPriceHtMad,
+              vat_rate AS vatRate, direct_cost_mad AS directCostMad, prestation_status AS prestationStatus,
+              print_helper AS printHelper, invoice_helper AS invoiceHelper
+         FROM proforma_lines WHERE public_id = ? AND proforma_id = ? FOR UPDATE`, [linePublicIdValue, proformas[0].id]
+    );
+    if (!lines.length) return undefined;
+    const existing = lines[0];
+    const calculated = calculateProformaLine({
+      description: Object.prototype.hasOwnProperty.call(input, 'description') ? input.description : existing.description,
+      serviceDate: Object.prototype.hasOwnProperty.call(input, 'serviceDate') ? input.serviceDate : existing.serviceDate,
+      quantity: existing.quantity,
+      unitPriceHtMad: existing.unitPriceHtMad,
+      vatRate: existing.vatRate,
+      directCostMad: existing.directCostMad,
+      prestationStatus: Object.prototype.hasOwnProperty.call(input, 'prestationStatus') ? input.prestationStatus : existing.prestationStatus,
+      printHelper: existing.printHelper,
+      invoiceHelper: existing.invoiceHelper,
+    });
+    await connection.execute(
+      `UPDATE proforma_lines
+          SET description = ?, service_date = ?, line_subtotal_mad = ?, line_tax_mad = ?, line_total_mad = ?,
+              direct_cost_mad = ?, margin_mad = ?, prestation_status = ?
+        WHERE public_id = ? AND proforma_id = ?`,
+      [calculated.description, calculated.serviceDate, calculated.lineSubtotalMad, calculated.lineTaxMad, calculated.lineTotalMad,
+        calculated.directCostMad, calculated.marginMad, calculated.prestationStatus, linePublicIdValue, proformas[0].id]
+    );
+    const [totals] = await connection.execute(
+      `SELECT COALESCE(SUM(line_subtotal_mad), 0.00) AS subtotalMad, COALESCE(SUM(line_tax_mad), 0.00) AS taxTotalMad,
+              COALESCE(SUM(line_total_mad), 0.00) AS totalMad FROM proforma_lines WHERE proforma_id = ?`, [proformas[0].id]
+    );
+    await connection.execute('UPDATE proformas SET subtotal_mad = ?, tax_total_mad = ?, total_mad = ?, updated_by = ? WHERE id = ?',
+      [totals[0].subtotalMad, totals[0].taxTotalMad, totals[0].totalMad, actorId, proformas[0].id]);
+    return hydrate(connection, proformas[0].id);
+  });
+}
+
+export async function deleteProformaLine(publicIdValue, linePublicIdValue, actorId = null) {
+  if (!ID.test(String(publicIdValue || '')) || !ID.test(String(linePublicIdValue || ''))) throw validationError('Valid proforma and prestation IDs are required.');
+  return withTransaction(async (connection) => {
+    const [proformas] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!proformas.length) return null;
+    if (!['draft', 'issued'].includes(proformas[0].status)) throw validationError('Prestations can only be deleted before the proforma is performed or cancelled.');
+    const [lines] = await connection.execute('SELECT id FROM proforma_lines WHERE public_id = ? AND proforma_id = ? FOR UPDATE', [linePublicIdValue, proformas[0].id]);
+    if (!lines.length) return undefined;
+    await connection.execute('DELETE FROM proforma_lines WHERE id = ?', [lines[0].id]);
+    const [totals] = await connection.execute(
+      `SELECT COALESCE(SUM(line_subtotal_mad), 0.00) AS subtotalMad, COALESCE(SUM(line_tax_mad), 0.00) AS taxTotalMad,
+              COALESCE(SUM(line_total_mad), 0.00) AS totalMad FROM proforma_lines WHERE proforma_id = ?`, [proformas[0].id]
+    );
+    await connection.execute('UPDATE proformas SET subtotal_mad = ?, tax_total_mad = ?, total_mad = ?, updated_by = ? WHERE id = ?',
+      [totals[0].subtotalMad, totals[0].taxTotalMad, totals[0].totalMad, actorId, proformas[0].id]);
+    return hydrate(connection, proformas[0].id);
+  });
+}
+
 export async function markProformaPerformed(publicIdValue, actorId = null) {
   if (!ID.test(String(publicIdValue || ''))) throw validationError('A valid proforma ID is required.');
   return withTransaction(async (connection) => {

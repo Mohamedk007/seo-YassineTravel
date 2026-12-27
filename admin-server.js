@@ -33,7 +33,7 @@ import { listCalendarEvents } from "./server/modules/calendar.js";
 import { getAdminDashboard } from "./server/modules/admin-dashboard.js";
 import { searchAdminRecords } from "./server/modules/admin-search.js";
 import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenance, listFleetVehicles as listCrmFleetVehicles, updateFleetVehicle as updateCrmFleetVehicle } from "./server/modules/crm.js";
-import { createProforma, addProformaLine, duplicateProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
+import { createProforma, addProformaLine, duplicateProformaLine, updateProformaLine, deleteProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
 import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
 import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
 import { deleteCustomer, deleteCustomers, deleteInvoice, deleteInvoices, deletePayment, deleteProforma, deleteProformas, validateDestructiveRequest } from "./server/modules/destructive-management.js";
@@ -1145,6 +1145,34 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
       if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
       console.error("[admin] proforma prestation failed:", error.message);
       res.status(503).json({ error: "Prestation could not be added." });
+    }
+  });
+  api.patch("/proformas/:publicId/lines/:linePublicId", requirePermission('quotes.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await updateProformaLine(req.params.publicId, req.params.linePublicId, req.body, req.adminUserId);
+      if (proforma === null) return res.status(404).json({ error: "Proforma not found." });
+      if (proforma === undefined) return res.status(404).json({ error: "Prestation not found." });
+      await audit(req, 'proforma.prestation_updated', 'proforma', proforma.publicId, { lineCount: proforma.lines.length, linePublicId: req.params.linePublicId });
+      res.json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] prestation update failed:", error.message);
+      res.status(503).json({ error: "Prestation could not be updated." });
+    }
+  });
+  api.delete("/proformas/:publicId/lines/:linePublicId", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await deleteProformaLine(req.params.publicId, req.params.linePublicId, req.adminUserId);
+      if (proforma === null) return res.status(404).json({ error: "Proforma not found." });
+      if (proforma === undefined) return res.status(404).json({ error: "Prestation not found." });
+      await audit(req, 'proforma.prestation_deleted', 'proforma', proforma.publicId, { lineCount: proforma.lines.length, linePublicId: req.params.linePublicId });
+      res.json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] prestation delete failed:", error.message);
+      res.status(503).json({ error: "Prestation could not be deleted." });
     }
   });
   api.post("/proformas/:publicId/lines/:linePublicId/duplicate", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
