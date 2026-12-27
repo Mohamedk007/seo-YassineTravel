@@ -89,7 +89,6 @@ export const api = {
 	convertProformaToInvoice: (publicId) => request('POST', `/proformas/${encodeURIComponent(publicId)}/invoice`, {}),
 	listPayments: (publicId) => request('GET', `/invoices/${encodeURIComponent(publicId)}/payments`),
 	addPayment: (publicId, body) => request('POST', `/invoices/${encodeURIComponent(publicId)}/payments`, body),
-	listCustomerOptions: () => request('GET', '/customers/options'),
 	listCustomers: (params = {}) => request('GET', `/customers${queryString(params)}`),
 	getCustomer: (publicId) => request('GET', `/customers/${encodeURIComponent(publicId)}`),
 	listStaff: () => request('GET', '/staff'),

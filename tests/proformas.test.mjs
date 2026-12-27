@@ -7,7 +7,9 @@ const line = (overrides = {}) => ({ description: 'Service', quantity: '1', unitP
 test('proforma customer IDs follow the existing customer schema width', () => {
   const customerId = 'c'.repeat(26);
   assert.equal(validateCustomerId(customerId), customerId);
-  assert.throws(() => validateCustomerId('c'.repeat(32)), { code: 'VALIDATION' });
+  assert.equal(validateCustomerId('c'.repeat(32)), 'c'.repeat(32));
+  assert.throws(() => validateCustomerId('c'.repeat(27)), { code: 'VALIDATION' });
+  assert.throws(() => validateCustomerId('invalid-id'), { code: 'VALIDATION' });
 });
 
 test('proforma arithmetic keeps hundredths and fractional VAT exact', () => {

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { query, withTransaction } from '../db.js';
 
 const ID = /^[a-f0-9]{32}$/i;
-const CUSTOMER_ID = /^[a-f0-9]{26}$/i;
+const CUSTOMER_ID = /^(?:[a-f0-9]{26}|[a-f0-9]{32})$/i;
 const MONEY = /^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/;
 const QTY = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 const RATE = /^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/;
