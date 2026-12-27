@@ -186,7 +186,7 @@ export async function addProformaLine(publicIdValue, input, actorId = null) {
   return withTransaction(async (connection) => {
     const [rows] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [publicIdValue]);
     if (!rows.length) return null;
-    if (rows[0].status !== 'draft') throw validationError('Prestations can only be added before the proforma is issued.');
+    if (!['draft', 'issued'].includes(rows[0].status)) throw validationError('Prestations can only be added before the proforma is performed or cancelled.');
     const proformaId = rows[0].id;
     let vehicleId = null;
     let vehicleSnapshot = null;
