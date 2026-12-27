@@ -186,7 +186,7 @@ async function hydrateInvoice(connection, id) {
   const [lines] = await connection.execute(
     `SELECT public_id AS publicId, description, quantity, unit_price_ht_mad AS unitPriceHtMad,
             vat_rate AS vatRate, tax_treatment AS taxTreatment, vehicle_label_snapshot AS vehicleLabelSnapshot,
-            service_date AS serviceDate, direct_cost_mad AS directCostMad, margin_mad AS marginMad,
+            DATE_FORMAT(service_date, '%Y-%m-%d') AS serviceDate, direct_cost_mad AS directCostMad, margin_mad AS marginMad,
             prestation_status AS prestationStatus, print_helper AS printHelper, invoice_helper AS invoiceHelper,
             line_subtotal_mad AS lineSubtotalMad, line_tax_mad AS lineTaxMad, line_total_mad AS lineTotalMad,
             sort_order AS sortOrder FROM invoice_lines WHERE invoice_id = ? ORDER BY sort_order, id`, [id]
@@ -259,7 +259,7 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
       ...rules[0], vatRates: parseJson(rules[0].vatRates, []), legalFields: parseJson(rules[0].legalFields, {}),
     };
     const [rawLines] = await connection.execute(
-              `SELECT description, service_date AS serviceDate, quantity, unit_price_ht_mad AS unitPriceHtMad, vat_rate AS vatRate,
+              `SELECT description, DATE_FORMAT(service_date, '%Y-%m-%d') AS serviceDate, quantity, unit_price_ht_mad AS unitPriceHtMad, vat_rate AS vatRate,
               vehicle_label_snapshot AS vehicleLabelSnapshot, direct_cost_mad AS directCostMad, margin_mad AS marginMad,
               prestation_status AS prestationStatus, print_helper AS printHelper, invoice_helper AS invoiceHelper,
               sort_order AS sortOrder

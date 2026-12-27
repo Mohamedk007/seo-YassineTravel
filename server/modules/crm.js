@@ -59,7 +59,7 @@ export async function createCustomer(input) {
 export async function updateCustomer(publicIdValue, input) {
   const value = normalizeClient(input);
   const id = String(publicIdValue || '').slice(0, 26);
-  const [result] = await query(
+  const result = await query(
     `UPDATE customers SET full_name = ?, email = ?, phone = ?, city = ?, address = ?, ice = ?, preferred_language = ?, notes = ? WHERE public_id = ?`,
     [value.fullName, value.email, value.phone, value.city, value.address, value.ice, value.preferredLanguage, value.notes, id]
   );
@@ -153,7 +153,7 @@ export async function updateFleetVehicle(publicIdValue, input) {
   const columns = { usualDriver: 'usual_driver', status: 'status', odometerKm: 'odometer_km', insuranceExpiresOn: 'insurance_expires_on', technicalInspectionExpiresOn: 'technical_inspection_expires_on', vignetteExpiresOn: 'vignette_expires_on' };
   const entries = Object.entries(changes);
   const id = String(publicIdValue || '').slice(0, 32);
-  const [result] = await query(`UPDATE fleet_vehicles SET ${entries.map(([key]) => `${columns[key]} = ?`).join(', ')} WHERE public_id = ?`, [...entries.map(([, value]) => value), id]);
+  const result = await query(`UPDATE fleet_vehicles SET ${entries.map(([key]) => `${columns[key]} = ?`).join(', ')} WHERE public_id = ?`, [...entries.map(([, value]) => value), id]);
   if (!result.affectedRows) {
     const exists = await query('SELECT id FROM fleet_vehicles WHERE public_id = ? LIMIT 1', [id]);
     if (!exists.length) return null;

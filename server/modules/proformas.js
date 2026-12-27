@@ -132,7 +132,7 @@ async function hydrate(connection, id) {
     `SELECT l.public_id AS publicId, l.description, l.quantity, l.unit_price_ht_mad AS unitPriceHtMad,
             l.vat_rate AS vatRate, l.line_subtotal_mad AS lineSubtotalMad, l.line_tax_mad AS lineTaxMad,
             l.line_total_mad AS lineTotalMad, l.vehicle_label_snapshot AS vehicleLabelSnapshot,
-            l.service_date AS serviceDate, l.direct_cost_mad AS directCostMad, l.margin_mad AS marginMad,
+            DATE_FORMAT(l.service_date, '%Y-%m-%d') AS serviceDate, l.direct_cost_mad AS directCostMad, l.margin_mad AS marginMad,
             l.prestation_status AS prestationStatus, l.print_helper AS printHelper, l.invoice_helper AS invoiceHelper
        FROM proforma_lines l WHERE l.proforma_id = ? ORDER BY l.sort_order, l.id`, [id]
   );
