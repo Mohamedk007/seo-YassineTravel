@@ -6,6 +6,7 @@ import path from 'node:path';
 const migrationPath = path.join(process.cwd(), 'server', 'migrations', '004_platform_foundation.sql');
 const operationsMigrationPath = path.join(process.cwd(), 'server', 'migrations', '005_operations_foundation.sql');
 const fleetMigrationPath = path.join(process.cwd(), 'server', 'migrations', '007_fleet_registry.sql');
+const proformaMigrationPath = path.join(process.cwd(), 'server', 'migrations', '008_clients_proformas_fleet.sql');
 
 function splitSqlStatements(sql) {
   const statements = [];
@@ -49,6 +50,18 @@ test('fleet migration seeds eight unique registrations and keeps V05/V07 merged'
   assert.equal((insert.match(/'f100000000000000000000000000000[0-9]'/g) || []).length, 8);
   assert.match(insert, /'V05\/V07', 'Renault', '11370-A-22', 7, 2026, NULL, 'active', NULL, NULL/);
   assert.match(insert, /'2026-12-04'/);
+});
+
+test('proforma and fleet milestone migration includes exact MAD columns and constraints', async () => {
+  const sql = await readFile(proformaMigrationPath, 'utf8');
+  const statements = splitSqlStatements(sql);
+  assert.ok(statements.some((statement) => statement.includes('technical_inspection_expires_on')));
+  assert.ok(statements.some((statement) => statement.includes('vignette_expires_on')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS fleet_maintenance')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS proforma_counters')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS proformas') && statement.includes('DECIMAL(12,2)')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS proforma_lines') && statement.includes('vehicle_id BIGINT UNSIGNED NULL')));
+  assert.ok(statements.some((statement) => statement.includes('UNIQUE KEY proformas_number_uq')));
 });
 
 test('operations migration keeps table dependencies and booking invariants intact', async () => {

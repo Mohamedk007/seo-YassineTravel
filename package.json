@@ -10,7 +10,7 @@
     "db:migrate": "node tools/migrate-db.mjs",
     "db:health": "node tools/check-db.mjs",
     "notifications:process": "node tools/process-notifications.mjs",
-    "test": "node --test tests/leads.test.mjs tests/notifications.test.mjs tests/staff.test.mjs tests/rate-limit.test.mjs tests/migration.test.mjs tests/admin-catalog.test.mjs tests/bookings.test.mjs tests/calendar.test.mjs tests/admin-operations-routes.test.mjs tests/fleet.test.mjs",
+    "test": "node --test tests/leads.test.mjs tests/notifications.test.mjs tests/staff.test.mjs tests/rate-limit.test.mjs tests/migration.test.mjs tests/admin-catalog.test.mjs tests/bookings.test.mjs tests/calendar.test.mjs tests/admin-operations-routes.test.mjs tests/fleet.test.mjs tests/proformas.test.mjs tests/crm.test.mjs",
     "lint": "npm run lint --prefix apps/web"
   },
   "workspaces": [

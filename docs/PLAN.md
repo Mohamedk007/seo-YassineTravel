@@ -112,6 +112,14 @@ Navigation courte, avec libellés métier clairs et actions principales visibles
 - Non terminé : une capture Playwright ou un test manuel sur appareils réels n’a pas été exécuté dans cette revue; le CSS responsive a été inspecté et compilé, mais cela ne remplace pas un contrôle tactile.
 - Non terminé : plusieurs écrans opérationnels hérités contiennent encore du texte anglais; le shell « Aujourd’hui » est en français, mais la traduction complète de l’admin reste un jalon séparé.
 
+### 2.2 — Clients, proformas et suivi de flotte (code local, migration non appliquée)
+
+- Le module CRM prend en charge création/modification client, ICE nullable, dates de visite technique et vignette, alertes d’expiration (30 jours) et journal de maintenance. La flotte existante reste conservée; les fonctions de ce jalon sont servies par un seul module CRM afin d’éviter deux implémentations actives.
+- Les proformas sont des brouillons/proformas provisoires, en MAD, avec lignes HT, taux TVA par ligne, liens véhicule optionnels et calculs d’entiers exacts. Les références `PF-001` sont allouées sous verrou de transaction. Les actions sont derrière les permissions `customers.*`, `quotes.*` et `fleet.*` et produisent des événements d’audit.
+- L’impression du navigateur fournit « Imprimer / Enregistrer en PDF »; ce n’est pas une facture officielle et aucun document n’est envoyé à un client. Les lignes sont immuables après création dans cette première tranche; l’édition de lignes de brouillon et la vraie prévisualisation PDF paginée restent à traiter.
+- Migration manuelle `008_clients_proformas_fleet.sql` requise pour les colonnes et tables. Elle n’a pas été appliquée; ne pas utiliser les nouvelles routes avant migration dans l’environnement visé. L’audit suit la convention existante et n’est pas atomique avec la mutation.
+- Vérification locale : tests unitaires de calcul, `npm test`, lint, build et diff-check. Ces contrôles ne valident pas la migration sur une base MySQL réelle ni l’impression dans chaque navigateur.
+
 
 1. **Base de données :** garder MySQL maintenant (recommandé), et ne réévaluer PostgreSQL qu’après vérification de l’hébergement et du besoin réel.
 2. **Langues :** garder anglais et français pour le lancement (recommandé); n’ajouter une langue que si quelqu’un peut maintenir les traductions.

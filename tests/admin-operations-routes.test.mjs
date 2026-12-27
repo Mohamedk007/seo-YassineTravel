@@ -105,11 +105,21 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal(searchUnauthenticated.status, 401);
     assert.equal((await request('/fleet')).status, 401);
     assert.equal((await request('/fleet/vehicle-id', { method: 'PATCH', headers: { 'X-Admin-Request': '1' } })).status, 401);
+    assert.equal((await request('/customers')).status, 401);
+    assert.equal((await request('/customers/options')).status, 401);
+    assert.equal((await request('/customers', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
+    assert.equal((await request('/proformas')).status, 401);
+    assert.equal((await request('/proformas', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
+    assert.equal((await request('/fleet/vehicle-id/maintenance', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
 
     const forbiddenRole = await request('/bookings', { role: 'accounting' });
     assert.equal(forbiddenRole.status, 403);
     assert.equal((await request('/fleet', { role: 'accounting' })).status, 403);
     assert.equal((await request('/fleet/vehicle-id', { role: 'accounting', method: 'PATCH' })).status, 403);
+    assert.equal((await request('/customers', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
+    assert.equal((await request('/proformas', { role: 'operations' })).status, 403);
+    assert.equal((await request('/proformas', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
+    assert.equal((await request('/fleet/vehicle-id/maintenance', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
 
     const accountingDashboard = await request('/dashboard', { role: 'accounting' });
     assert.equal(accountingDashboard.status, 503);
@@ -133,6 +143,42 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     process.env.DB_NAME = 'route_test_only';
     process.env.DB_USER = 'route_test_only';
     process.env.DB_PASSWORD = 'route_test_only';
+
+    const invalidCustomer = await request('/customers', {
+      role: 'owner',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(invalidCustomer.status, 422);
+    const invalidFleetUpdate = await request('/fleet/vehicle-id', {
+      role: 'owner',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({ status: 'invalid' }),
+    });
+    assert.equal(invalidFleetUpdate.status, 422);
+    const invalidMaintenance = await request('/fleet/vehicle-id/maintenance', {
+      role: 'owner',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(invalidMaintenance.status, 422);
+    const invalidProforma = await request('/proformas', {
+      role: 'owner',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(invalidProforma.status, 422);
+    const invalidProformaStatus = await request('/proformas/proforma-id/status', {
+      role: 'owner',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({ status: 'invalid' }),
+    });
+    assert.equal(invalidProformaStatus.status, 422);
 
     const overrideForbidden = await request('/bookings', {
       role: 'operations',

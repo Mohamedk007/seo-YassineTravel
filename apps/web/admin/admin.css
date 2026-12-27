@@ -1091,6 +1091,91 @@ h4 {
 	color: var(--adm-muted);
 }
 
+.adm-form-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+	margin-bottom: 14px;
+}
+
+.adm-form-grid h3,
+.adm-form-grid > .adm-btn {
+	grid-column: 1 / -1;
+}
+
+.adm-fleet-table {
+	min-width: 1180px;
+}
+
+.adm-fleet-table td {
+	vertical-align: top;
+}
+
+.adm-fleet-input {
+	min-width: 130px;
+	margin-top: 6px;
+}
+
+.adm-fleet-insurance {
+	display: inline-block;
+	padding: 3px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.adm-fleet-insurance-expired {
+	background: #fdecea;
+	color: var(--adm-danger);
+}
+
+.adm-fleet-insurance-expiring {
+	background: #fff1d8;
+	color: #87540b;
+}
+
+.adm-fleet-insurance-valid {
+	background: #e3f4ea;
+	color: var(--adm-success);
+}
+
+.adm-fleet-insurance-unknown {
+	background: var(--adm-line);
+	color: var(--adm-muted);
+}
+
+.adm-maintenance-form {
+	margin-top: 8px;
+}
+
+.adm-maintenance-list {
+	margin: 0;
+	padding-left: 18px;
+	min-width: 260px;
+}
+
+.adm-maintenance-list li + li {
+	margin-top: 5px;
+}
+
+.adm-maintenance-form form {
+	display: grid;
+	gap: 7px;
+	min-width: 210px;
+	padding: 10px;
+	background: var(--adm-bg);
+	border: 1px solid var(--adm-line);
+	border-radius: var(--adm-radius);
+}
+
+.adm-maintenance-form .adm-alert {
+	margin: 0;
+}
+
+@media (max-width: 640px) {
+	.adm-form-grid { grid-template-columns: 1fr; }
+}
 
 /* Atlas clair / centre de contrôle ----------------------------------------- */
 :root {
