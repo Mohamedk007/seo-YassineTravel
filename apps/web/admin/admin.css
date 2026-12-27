@@ -1173,9 +1173,24 @@ h4 {
 	margin: 0;
 }
 
-@media (max-width: 640px) {
-	.adm-form-grid { grid-template-columns: 1fr; }
+.adm-inline-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-width: 360px;
 }
+
+.adm-inline-form .adm-input {
+	width: auto;
+	min-width: 92px;
+}
+
+.adm-inline-form .adm-input[name="paymentMethod"] {
+	min-width: 120px;
+}
+
+
 
 /* Atlas clair / centre de contrôle ----------------------------------------- */
 :root {

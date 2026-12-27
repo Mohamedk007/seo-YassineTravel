@@ -34,6 +34,8 @@ import { getAdminDashboard } from "./server/modules/admin-dashboard.js";
 import { searchAdminRecords } from "./server/modules/admin-search.js";
 import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenance, listFleetVehicles as listCrmFleetVehicles, updateFleetVehicle as updateCrmFleetVehicle } from "./server/modules/crm.js";
 import { createProforma, listProformas, getProforma, updateProformaStatus } from "./server/modules/proformas.js";
+import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
+import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -1047,6 +1049,78 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
     try { const proforma = await updateProformaStatus(req.params.publicId, req.body?.status, req.adminUserId); if (!proforma) return res.status(404).json({ error: "Proforma not found." }); await audit(req, 'proforma.status_updated', 'proforma', proforma.publicId, { status: proforma.status }); res.json(proforma); }
     catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] proforma status failed:", error.message); res.status(503).json({ error: "Proforma status could not be updated." }); }
+  });
+
+  api.get("/tax-rules", requirePermission('finance.read'), async (_req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tax rules are unavailable." });
+    try { res.json(await listTaxRules()); }
+    catch (error) { console.error("[admin] tax rule list failed:", error.message); res.status(503).json({ error: "Tax rules are temporarily unavailable." }); }
+  });
+  api.post("/tax-rules", requirePermission('finance.write'), express.json({ limit: "30kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tax rules are unavailable." });
+    try {
+      const rule = await createTaxRule(req.body, req.adminUserId);
+      await audit(req, 'tax_rule.created', 'tax_rule_version', rule.publicId, { versionLabel: rule.versionLabel, effectiveOn: rule.effectiveOn });
+      res.status(201).json(rule);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] tax rule create failed:", error.message); res.status(503).json({ error: "Tax rule could not be saved." });
+    }
+  });
+  api.get("/invoice-sequences", requirePermission('finance.read'), async (_req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoice sequences are unavailable." });
+    try { res.json({ sequences: await getInvoiceSequences() }); }
+    catch (error) { console.error("[admin] invoice sequence list failed:", error.message); res.status(503).json({ error: "Invoice sequences are temporarily unavailable." }); }
+  });
+  api.post("/invoice-sequences", requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoice sequences are unavailable." });
+    try {
+      const sequence = await initializeInvoiceCounter(req.body?.year, req.body?.lastNumber);
+      await audit(req, 'invoice_sequence.initialized', 'invoice_sequence', String(sequence.year), { lastNumber: sequence.lastNumber });
+      res.status(201).json(sequence);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice sequence initialize failed:", error.message); res.status(503).json({ error: "Invoice sequence could not be initialized." });
+    }
+  });
+  api.get("/invoices", requirePermission('finance.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try { res.json(await listInvoices(req.query)); }
+    catch (error) { console.error("[admin] invoice list failed:", error.message); res.status(503).json({ error: "Invoices are temporarily unavailable." }); }
+  });
+  api.get("/invoices/:publicId", requirePermission('finance.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try { const invoice = await getInvoice(req.params.publicId); if (!invoice) return res.status(404).json({ error: "Invoice not found." }); res.json(invoice); }
+    catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] invoice detail failed:", error.message); res.status(503).json({ error: "Invoice is temporarily unavailable." }); }
+  });
+  api.post("/proformas/:publicId/invoice", requirePermission('quotes.write'), requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try {
+      const invoice = await createInvoiceFromProforma(req.params.publicId, req.adminUserId);
+      if (!invoice) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'invoice.created', 'invoice', invoice.publicId, { invoiceReference: invoice.invoiceReference, proformaPublicId: invoice.proformaPublicId });
+      res.status(201).json(invoice);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice conversion failed:", error.message); res.status(503).json({ error: "Invoice could not be created." });
+    }
+  });
+  api.get("/invoices/:publicId/payments", requirePermission('finance.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Payments are unavailable." });
+    try { res.json(await listPayments(req.params.publicId)); }
+    catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] payment list failed:", error.message); res.status(503).json({ error: "Payments are temporarily unavailable." }); }
+  });
+  api.post("/invoices/:publicId/payments", requirePermission('finance.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Payments are unavailable." });
+    try {
+      const payment = await addPayment(req.params.publicId, req.body, req.adminUserId);
+      if (!payment) return res.status(404).json({ error: "Invoice not found." });
+      await audit(req, `invoice.${payment.entryType}_recorded`, 'invoice', req.params.publicId, { paymentPublicId: payment.publicId, amountMad: payment.amountMad });
+      res.status(201).json(payment);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] payment create failed:", error.message); res.status(503).json({ error: "Payment could not be recorded." });
+    }
   });
 
   api.get("/bookings", requirePermission('bookings.read'), async (req, res) => {

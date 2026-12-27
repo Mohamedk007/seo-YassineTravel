@@ -7,6 +7,7 @@ const migrationPath = path.join(process.cwd(), 'server', 'migrations', '004_plat
 const operationsMigrationPath = path.join(process.cwd(), 'server', 'migrations', '005_operations_foundation.sql');
 const fleetMigrationPath = path.join(process.cwd(), 'server', 'migrations', '007_fleet_registry.sql');
 const proformaMigrationPath = path.join(process.cwd(), 'server', 'migrations', '008_clients_proformas_fleet.sql');
+const invoiceMigrationPath = path.join(process.cwd(), 'server', 'migrations', '009_invoices_payments_tax_rules.sql');
 
 function splitSqlStatements(sql) {
   const statements = [];
@@ -63,6 +64,20 @@ test('proforma and fleet milestone migration includes exact MAD columns and cons
   assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS proforma_lines') && statement.includes('vehicle_id BIGINT UNSIGNED NULL')));
   assert.ok(statements.some((statement) => statement.includes('UNIQUE KEY proformas_number_uq')));
 });
+
+test('invoice migration keeps tax rules, transactional sequences, snapshots and payment invariants', async () => {
+  const sql = await readFile(invoiceMigrationPath, 'utf8');
+  const statements = splitSqlStatements(sql);
+  assert.ok(statements.some((statement) => statement.includes('DROP CHECK proformas_status_ck')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS tax_rule_versions')));
+  assert.ok(statements.some((statement) => statement.includes('vat_rates_json JSON')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS invoice_counters')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS invoices') && statement.includes('document_snapshot JSON')));
+  assert.ok(statements.some((statement) => statement.includes('UNIQUE KEY invoices_year_number_uq')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS payments') && statement.includes('entry_type')));
+  assert.ok(statements.some((statement) => statement.includes("entry_type IN ('payment', 'refund')")));
+});
+
 
 test('operations migration keeps table dependencies and booking invariants intact', async () => {
   const sql = await readFile(operationsMigrationPath, 'utf8');

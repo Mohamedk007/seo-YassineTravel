@@ -143,7 +143,7 @@ function MaintenanceForm({ vehicle, onSave }) {
 	return <div className="adm-maintenance-form">{open ? <form onSubmit={async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setError(''); try { await onSave({ occurredOn: form.get('occurredOn'), category: form.get('category'), description: form.get('description'), costMad: form.get('costMad') || null, odometerKm: form.get('odometerKm') || null }); setOpen(false); } catch (err) { setError(err.message); } finally { setBusy(false); } }}><label className="adm-label">Date <input className="adm-input" type="date" name="occurredOn" required /></label><label className="adm-label">Type <select className="adm-input" name="category"><option value="service">Entretien</option><option value="repair">Réparation</option><option value="inspection">Inspection</option><option value="tires">Pneus</option><option value="other">Autre</option></select></label><label className="adm-label">Description <input className="adm-input" name="description" required maxLength="1000" /></label><label className="adm-label">Coût MAD <input className="adm-input" name="costMad" inputMode="decimal" /></label><label className="adm-label">Kilométrage <input className="adm-input" name="odometerKm" type="number" min="0" max="2000000" /></label>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}<button className="adm-btn adm-btn-small" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button></form> : <button className="adm-btn adm-btn-small" type="button" onClick={() => setOpen(true)}>Ajouter maintenance</button>}</div>;
 }
 
-function ProformasPage({ canWrite = false }) {
+function ProformasPage({ canWrite = false, canFinanceWrite = false }) {
 	const [data, setData] = useState(null);
 	const [customers, setCustomers] = useState([]);
 	const [vehicles, setVehicles] = useState([]);
@@ -151,11 +151,81 @@ function ProformasPage({ canWrite = false }) {
 	const [busy, setBusy] = useState(false);
 	const load = useCallback(async () => { try { const [proformas, clientOptions, fleet] = await Promise.all([api.listProformas(), api.listCustomerOptions(), api.listFleet()]); setData(proformas); setCustomers(clientOptions.customers); setVehicles(fleet.vehicles); setError(''); } catch (err) { setError(err.message); } }, []);
 	useEffect(() => { load(); }, [load]);
+	const changeStatus = async (proforma, status) => { try { setError(''); await api.updateProformaStatus(proforma.publicId, status); await load(); } catch (err) { setError(err.message); } };
+	const convertToInvoice = async (proforma) => { try { setError(''); await api.convertProformaToInvoice(proforma.publicId); await load(); } catch (err) { setError(err.message); } };
 	const submit = async (event) => { event.preventDefault(); setBusy(true); setError(''); try { const form = new FormData(event.currentTarget); const created = await api.createProforma({ customerPublicId: form.get('customerPublicId'), lines: [{ description: form.get('description'), quantity: form.get('quantity'), unitPriceHtMad: form.get('unitPriceHtMad'), vatRate: form.get('vatRate'), vehiclePublicId: form.get('vehiclePublicId') || null }] }); setData((current) => ({ ...current, proformas: [created, ...(current?.proformas || [])] })); event.currentTarget.reset(); } catch (err) { setError(err.message); } finally { setBusy(false); } };
 	const print = async (id) => { try { const p = await api.getProforma(id); const w = window.open('', '_blank'); if (!w) throw new Error('Autorisez la fenêtre d’impression.'); w.opener = null; const rows = p.lines.map((line) => `<tr><td>${escapeHtml(line.description)}</td><td>${escapeHtml(line.quantity)}</td><td>${escapeHtml(line.unitPriceHtMad)}</td><td>${escapeHtml(line.vatRate)}%</td><td>${escapeHtml(line.lineTotalMad)}</td></tr>`).join(''); w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>${escapeHtml(p.proformaNumber)}</title><style>body{font:15px Arial;margin:40px;color:#222}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{border-bottom:1px solid #bbb;padding:10px;text-align:left}.total{text-align:right}button{padding:10px}</style><h1>Proforma ${escapeHtml(p.proformaNumber)}</h1><p>Document provisoire · MAD</p><h2>${escapeHtml(p.customerName)}</h2><p>${escapeHtml(p.customerAddress || '')} ${escapeHtml(p.customerCity || '')} · ICE ${escapeHtml(p.customerIce || '—')}</p><table><thead><tr><th>Description</th><th>Qté</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead><tbody>${rows}</tbody></table><p class="total">Total HT : ${escapeHtml(p.subtotalMad)} MAD<br>TVA : ${escapeHtml(p.taxTotalMad)} MAD<br><strong>Total TTC : ${escapeHtml(p.totalMad)} MAD</strong></p><button onclick="window.print()">Imprimer / Enregistrer en PDF</button></html>`); w.document.close(); } catch (err) { setError(err.message); } };
-	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Proformas</h2><p className="adm-muted adm-small">Documents provisoires · montants MAD</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submit}><h3>Nouvelle proforma</h3><label className="adm-label">Client<select className="adm-input" name="customerPublicId" required><option value="">Choisir…</option>{customers.map((customer) => <option key={customer.publicId} value={customer.publicId}>{customer.fullName}</option>)}</select></label><label className="adm-label">Description<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Quantité<input className="adm-input" name="quantity" defaultValue="1" inputMode="decimal" required /></label><label className="adm-label">Prix unitaire HT (MAD)<input className="adm-input" name="unitPriceHtMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" defaultValue="0" inputMode="decimal" required /></label><label className="adm-label">Véhicule (facultatif)<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Création…' : 'Créer brouillon'}</button></form> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Référence</th><th>Client</th><th>Statut</th><th>Total MAD</th><th>Créée</th><th>Document</th></tr></thead><tbody>{data.proformas.map((p) => <tr key={p.publicId}><td>{p.proformaNumber}</td><td>{p.customerName}</td><td>{p.status}</td><td>{p.totalMad}</td><td>{formatDate(p.createdAt)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => print(p.publicId)}>Imprimer / PDF</button>{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={async () => { try { await api.updateProformaStatus(p.publicId, 'issued'); await load(); } catch (err) { setError(err.message); } }}>Émettre</button> : null}</td></tr>)}</tbody></table>{data.proformas.length === 0 ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}</div>;
+	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Proformas</h2><p className="adm-muted adm-small">Documents provisoires · montants MAD</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submit}><h3>Nouvelle proforma</h3><label className="adm-label">Client<select className="adm-input" name="customerPublicId" required><option value="">Choisir…</option>{customers.map((customer) => <option key={customer.publicId} value={customer.publicId}>{customer.fullName}</option>)}</select></label><label className="adm-label">Description<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Quantité<input className="adm-input" name="quantity" defaultValue="1" inputMode="decimal" required /></label><label className="adm-label">Prix unitaire HT (MAD)<input className="adm-input" name="unitPriceHtMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" defaultValue="0" inputMode="decimal" required /></label><label className="adm-label">Véhicule (facultatif)<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Création…' : 'Créer brouillon'}</button></form> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Référence</th><th>Client</th><th>Statut</th><th>Total MAD</th><th>Créée</th><th>Document</th></tr></thead><tbody>{data.proformas.map((p) => <tr key={p.publicId}><td>{p.proformaNumber}</td><td>{p.customerName}</td><td>{p.status}</td><td>{p.totalMad}</td><td>{formatDate(p.createdAt)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => print(p.publicId)}>Imprimer / PDF</button>{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'issued')}>Émettre</button> : null}{canWrite && p.status === 'issued' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'accepted')}>Accepter</button> : null}{canFinanceWrite && canWrite && p.status === 'accepted' ? <button className="adm-btn adm-btn-small adm-btn-primary" type="button" onClick={() => convertToInvoice(p)}>Créer la facture</button> : null}</td></tr>)}</tbody></table>{data.proformas.length === 0 ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}</div>;
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
+
+function BillingPage({ canWrite = false }) {
+	const [rules, setRules] = useState(null);
+	const [sequences, setSequences] = useState([]);
+	const [invoices, setInvoices] = useState(null);
+	const [error, setError] = useState('');
+	const [busy, setBusy] = useState(false);
+	const load = useCallback(async () => {
+		try {
+			const [ruleData, sequenceData, invoiceData] = await Promise.all([api.listTaxRules(), api.listInvoiceSequences(), api.listInvoices()]);
+			setRules(ruleData);
+			setSequences(sequenceData.sequences || []);
+			setInvoices(invoiceData);
+			setError('');
+		} catch (err) { setError(err.message); }
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	const parseLegalFields = (value) => Object.fromEntries(String(value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+		const separator = line.indexOf(':');
+		return separator > 0 ? [line.slice(0, separator).trim(), line.slice(separator + 1).trim()] : [line, line];
+	}));
+	const submitRule = async (event) => {
+		event.preventDefault();
+		setBusy(true);
+		setError('');
+		try {
+			const form = new FormData(event.currentTarget);
+			await api.createTaxRule({ versionLabel: form.get('versionLabel'), effectiveOn: form.get('effectiveOn'), vatRates: form.get('vatRates'), exemptCases: form.get('exemptCases'), zeroRatedCases: form.get('zeroRatedCases'), legalFields: parseLegalFields(form.get('legalFields')), roundingMode: form.get('roundingMode'), invoiceWording: form.get('invoiceWording'), refundPolicy: form.get('refundPolicy') });
+			await load();
+			event.currentTarget.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const initializeSequence = async (event) => {
+		event.preventDefault();
+		setBusy(true);
+		setError('');
+		try {
+			const form = new FormData(event.currentTarget);
+			await api.initializeInvoiceSequence({ year: form.get('year'), lastNumber: form.get('lastNumber') });
+			await load();
+			event.currentTarget.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const recordPayment = async (invoice, event) => {
+		event.preventDefault();
+		setBusy(true);
+		setError('');
+		try {
+			const form = new FormData(event.currentTarget);
+			await api.addPayment(invoice.publicId, { entryType: form.get('entryType'), amountMad: form.get('amountMad'), paidOn: form.get('paidOn'), paymentMethod: form.get('paymentMethod'), reference: form.get('reference') || null, note: form.get('note') || null });
+			await load();
+			event.currentTarget.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const active = rules?.taxRules?.find((rule) => rule.isActive) || null;
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Facturation</h2><p className="adm-muted adm-small">Règles comptables manuelles, séquences, factures et paiements</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}
+		<section className="adm-card"><h3>Règle fiscale active</h3><p className="adm-muted">Saisissez uniquement les valeurs confirmées par le comptable. Aucune valeur par défaut ne sera considérée comme validée.</p>{active ? <dl className="adm-lead-meta"><dt>Version</dt><dd>{active.versionLabel} · effective le {active.effectiveOn}</dd><dt>Taux TVA</dt><dd>{active.vatRates.join(', ')} %</dd><dt>Arrondi</dt><dd>{active.roundingMode}</dd><dt>Remboursement</dt><dd>{active.refundPolicy}</dd></dl> : <p className="adm-alert adm-alert-warning">Aucune règle fiscale active. L’émission de factures reste bloquée.</p>}</section>
+		{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submitRule}><h3>Nouvelle version fiscale</h3><label className="adm-label">Libellé de version<input className="adm-input" name="versionLabel" required maxLength="80" placeholder="Ex. validation comptable 2026" /></label><label className="adm-label">Date d’effet<input className="adm-input" name="effectiveOn" type="date" required /></label><label className="adm-label">Taux TVA (%)<input className="adm-input" name="vatRates" required placeholder="Ex. 0, 5.5, 20" /></label><label className="adm-label">Cas exonérés<textarea className="adm-input" name="exemptCases" required rows="3" /></label><label className="adm-label">Cas à taux zéro<textarea className="adm-input" name="zeroRatedCases" required rows="3" /></label><label className="adm-label">Champs légaux (un par ligne, libellé: valeur)<textarea className="adm-input" name="legalFields" required rows="4" placeholder="ICE: ..." /></label><label className="adm-label">Règle d’arrondi<select className="adm-input" name="roundingMode" defaultValue=""><option value="" disabled>Choisir selon le comptable</option><option value="half_up">Demi-cent supérieur</option><option value="half_even">Demi-cent pair</option><option value="down">Troncature</option></select></label><label className="adm-label">Texte obligatoire<textarea className="adm-input" name="invoiceWording" required rows="3" /></label><label className="adm-label">Remboursements<select className="adm-input" name="refundPolicy" defaultValue=""><option value="" disabled>Choisir selon le comptable</option><option value="credit_note_required">Avoir obligatoire</option><option value="refund_record_only">Enregistrement de remboursement</option><option value="accountant_review">Validation comptable</option></select></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Activer cette version'}</button></form> : null}
+		{canWrite ? <form className="adm-card adm-form-grid" onSubmit={initializeSequence}><h3>Initialiser une séquence de factures</h3><p className="adm-muted">Cette action est irréversible pour l’année choisie. Vérifiez le dernier numéro avant de saisir 71 pour 2026.</p><label className="adm-label">Année<input className="adm-input" name="year" type="number" min="2000" max="2200" required /></label><label className="adm-label">Dernier numéro confirmé<input className="adm-input" name="lastNumber" type="number" min="0" required /></label><button className="adm-btn adm-btn-primary" disabled={busy}>Initialiser</button></form> : null}
+		{sequences.length ? <section className="adm-card"><h3>Séquences initialisées</h3><ul className="adm-maintenance-list">{sequences.map((sequence) => <li key={sequence.year}>{sequence.year} · dernier numéro {sequence.lastNumber}</li>)}</ul></section> : null}
+		<section className="adm-card adm-table-scroll"><h3>Factures</h3>{invoices?.invoices?.length ? <table className="adm-table"><thead><tr><th>Référence</th><th>Client</th><th>Total</th><th>Payé</th><th>Remboursé</th><th>Solde</th><th>Ajouter un mouvement</th></tr></thead><tbody>{invoices.invoices.map((invoice) => <tr key={invoice.publicId}><td>{invoice.invoiceReference}</td><td>{invoice.customerName}</td><td>{invoice.totalMad} MAD</td><td>{invoice.totalPaidMad} MAD</td><td>{invoice.totalRefundedMad} MAD</td><td>{invoice.balanceMad} MAD</td><td>{canWrite ? <form className="adm-inline-form" onSubmit={(event) => recordPayment(invoice, event)}><select className="adm-input" name="entryType" defaultValue="payment" aria-label={`Type de mouvement ${invoice.invoiceReference}`}><option value="payment">Versement</option><option value="refund">Remboursement</option></select><input className="adm-input" name="amountMad" inputMode="decimal" placeholder="Montant MAD" required aria-label={`Montant ${invoice.invoiceReference}`} /><input className="adm-input" name="paidOn" type="date" required aria-label={`Date ${invoice.invoiceReference}`} /><input className="adm-input" name="paymentMethod" placeholder="Méthode" required aria-label={`Méthode ${invoice.invoiceReference}`} /><button className="adm-btn adm-btn-small" disabled={busy}>Enregistrer</button></form> : 'Lecture seule'}</td></tr>)}</tbody></table> : <p className="adm-muted adm-pad">Aucune facture enregistrée.</p>}</section>
+	</div>;
+}
 
 function CustomersPage({ notify, initialPublicId = '', canWrite = false }) {
 	const [data, setData] = useState(null);
@@ -976,6 +1046,7 @@ export function AdminApp() {
 								Flotte
 							</button> : null}
 							{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'proformas' ? 'is-active' : ''} onClick={() => navigate({ type: 'proformas' })}>Proformas</button> : null}
+								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Facturation</button> : null}
 							{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>Journal</button> : null}
 							{permissionAllowed(session, 'admin.tools') ? <>
 								<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
@@ -1014,7 +1085,8 @@ export function AdminApp() {
 							initialBookingPublicId={view.publicId || ''}
 						/> : null}
 						{index && view.type === 'customers' ? <CustomersPage notify={notify} initialPublicId={view.publicId || ''} canWrite={permissionAllowed(session, 'customers.write')} /> : null}
-						{index && view.type === 'proformas' ? <ProformasPage canWrite={permissionAllowed(session, 'quotes.write')} /> : null}
+						{index && view.type === 'proformas' ? <ProformasPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} /> : null}
+						{index && view.type === 'billing' ? <BillingPage canWrite={permissionAllowed(session, 'finance.write')} /> : null}
 						{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
 							{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}

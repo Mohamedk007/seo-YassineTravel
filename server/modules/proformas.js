@@ -149,12 +149,12 @@ export async function getProforma(publicIdValue) {
 }
 
 export async function updateProformaStatus(publicIdValue, status, actorId = null) {
-  if (!['issued', 'cancelled'].includes(status)) throw validationError('Proforma status is invalid.');
+  if (!['issued', 'accepted', 'cancelled'].includes(status)) throw validationError('Proforma status is invalid.');
   return withTransaction(async (connection) => {
     const [rows] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [String(publicIdValue || '').slice(0, 32)]);
     if (!rows.length) return null;
-    if (rows[0].status !== 'draft') throw validationError('Only draft proformas can change status.');
-    await connection.execute('UPDATE proformas SET status = ?, issued_at = ?, updated_by = ? WHERE id = ?', [status, status === 'issued' ? new Date() : null, actorId, rows[0].id]);
+    if (rows[0].status !== 'draft' && !(rows[0].status === 'issued' && status === 'accepted')) throw validationError('Only draft proformas can be issued or cancelled, and only issued proformas can be accepted.');
+    await connection.execute('UPDATE proformas SET status = ?, issued_at = ?, updated_by = ? WHERE id = ?', [status, status === 'issued' || status === 'accepted' ? new Date() : null, actorId, rows[0].id]);
     return hydrate(connection, rows[0].id);
   });
 }

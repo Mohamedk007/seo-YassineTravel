@@ -110,6 +110,13 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal((await request('/customers', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
     assert.equal((await request('/proformas')).status, 401);
     assert.equal((await request('/proformas', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
+    assert.equal((await request('/tax-rules')).status, 401);
+    assert.equal((await request('/tax-rules', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
+    assert.equal((await request('/invoices')).status, 401);
+    assert.equal((await request('/invoices/invoice-id')).status, 401);
+    assert.equal((await request('/invoices/invoice-id/payments')).status, 401);
+    assert.equal((await request('/invoices/invoice-id/payments', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
+    assert.equal((await request('/proformas/proforma-id/invoice', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
     assert.equal((await request('/fleet/vehicle-id/maintenance', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
 
     const forbiddenRole = await request('/bookings', { role: 'accounting' });
@@ -119,6 +126,10 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal((await request('/customers', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
     assert.equal((await request('/proformas', { role: 'operations' })).status, 403);
     assert.equal((await request('/proformas', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
+    assert.equal((await request('/tax-rules', { role: 'operations' })).status, 403);
+    assert.equal((await request('/tax-rules', { role: 'sales', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
+    assert.equal((await request('/invoices', { role: 'operations' })).status, 403);
+    assert.equal((await request('/invoices/invoice-id/payments', { role: 'sales', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
     assert.equal((await request('/fleet/vehicle-id/maintenance', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
 
     const accountingDashboard = await request('/dashboard', { role: 'accounting' });
