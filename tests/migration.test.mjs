@@ -68,7 +68,7 @@ test('proforma and fleet milestone migration includes exact MAD columns and cons
 test('invoice migration keeps tax rules, transactional sequences, snapshots and payment invariants', async () => {
   const sql = await readFile(invoiceMigrationPath, 'utf8');
   const statements = splitSqlStatements(sql);
-  assert.ok(statements.some((statement) => statement.includes('DROP CHECK proformas_status_ck')));
+  assert.ok(statements.some((statement) => statement.includes('DROP CONSTRAINT proformas_status_ck')));
   assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS tax_rule_versions')));
   assert.ok(statements.some((statement) => statement.includes('vat_rates_json JSON')));
   assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS invoice_counters')));

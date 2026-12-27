@@ -2,7 +2,7 @@
 -- This migration does not seed a tax rule or invoice sequence: both require manual confirmation.
 
 ALTER TABLE proformas
-  DROP CHECK proformas_status_ck,
+  DROP CONSTRAINT proformas_status_ck,
   ADD CONSTRAINT proformas_status_ck CHECK (status IN ('draft', 'issued', 'accepted', 'cancelled'));
 
 CREATE TABLE IF NOT EXISTS tax_rule_versions (
