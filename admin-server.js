@@ -21,6 +21,22 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import sanitizeHtml from "sanitize-html";
+import { isDatabaseConfigured } from "./server/db.js";
+import { authenticateStaff, hasPermission, permissionsForRole, listStaffUsers } from "./server/auth/staff.js";
+import { recordAudit, listAuditEvents } from "./server/modules/audit.js";
+import { listCustomers, getCustomer } from "./server/modules/admin-leads.js";
+import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote, assignLead, softDeleteLeads } from "./server/modules/admin-leads.js";
+import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
+import { listTourProducts } from "./server/modules/catalog.js";
+import { createBooking, getBooking, listBookings, replaceBookingResources, updateBookingStatus } from "./server/modules/bookings.js";
+import { listCalendarEvents } from "./server/modules/calendar.js";
+import { getAdminDashboard } from "./server/modules/admin-dashboard.js";
+import { searchAdminRecords } from "./server/modules/admin-search.js";
+import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenance, listFleetVehicles as listCrmFleetVehicles, updateFleetVehicle as updateCrmFleetVehicle } from "./server/modules/crm.js";
+import { createProforma, addProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
+import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
+import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
+import { OutreachValidationError, previewOutreach, simulateOutreach } from "./server/modules/outreach.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -687,6 +703,35 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     loginFailures.set(ip, entry);
   }
 
+  function requirePermission(permission) {
+    return (req, res, next) => {
+      if (!hasPermission(req.adminRole, permission)) {
+        res.status(403).json({ error: "You do not have permission for this action." });
+        return;
+      }
+      next();
+    };
+  }
+
+  function requireAnyPermission(permissions) {
+    return (req, res, next) => {
+      if (!permissions.some((permission) => hasPermission(req.adminRole, permission))) {
+        res.status(403).json({ error: "You do not have permission for this action." });
+        return;
+      }
+      next();
+    };
+  }
+
+  async function audit(req, action, entityType, entityId, metadata) {
+    if (!isDatabaseConfigured()) return;
+    try {
+      await recordAudit({ actor: { id: req.adminUserId, username: req.adminUser }, action, entityType, entityId, metadata });
+    } catch (error) {
+      console.error("[admin] audit event failed:", error.message);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Public routes (content script, uploads, sitemaps, admin shell)
   // ---------------------------------------------------------------------------
@@ -788,27 +833,32 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
 
   api.get("/session", (req, res) => {
     const session = getSession(req);
-    res.json({ authenticated: Boolean(session), user: session?.u || null });
+    res.json({ authenticated: Boolean(session), user: session?.u || null, role: session?.role || null, permissions: permissionsForRole(session?.role) });
   });
 
-  api.post("/login", express.json({ limit: "10kb" }), (req, res) => {
+  api.post("/login", express.json({ limit: "10kb" }), async (req, res) => {
     const ip = req.ip || "unknown";
     if (loginBlocked(ip)) {
       res.status(429).json({ error: "Too many failed attempts. Try again in 15 minutes." });
       return;
     }
     const { username, password } = req.body || {};
-    const userOk = safeEqual(typeof username === "string" ? username : "", ADMIN_USER);
-    const passOk = safeEqual(typeof password === "string" ? password : "", ADMIN_PASSWORD);
-    if (!userOk || !passOk) {
+    let principal = null;
+    try {
+      principal = await authenticateStaff({ username, password, fallbackUsername: ADMIN_USER, fallbackPassword: ADMIN_PASSWORD, fallbackRole: process.env.ADMIN_ROLE || 'owner' });
+    } catch (error) {
+      console.error("[admin] database authentication failed:", error.message);
+    }
+    if (!principal) {
       recordLoginFailure(ip);
       res.status(401).json({ error: "Invalid username or password." });
       return;
     }
     loginFailures.delete(ip);
-    const token = sign({ u: ADMIN_USER, exp: Date.now() + SESSION_TTL_MS });
+    const token = sign({ u: principal.username, role: principal.role, userId: principal.id, source: principal.source, exp: Date.now() + SESSION_TTL_MS });
     res.set("Set-Cookie", cookieHeader(req, token, Math.floor(SESSION_TTL_MS / 1000)));
-    res.json({ authenticated: true, user: ADMIN_USER });
+    await audit({ adminUser: principal.username, adminUserId: principal.id }, "login", "session", principal.username);
+    res.json({ authenticated: true, user: principal.username, role: principal.role, permissions: permissionsForRole(principal.role) });
   });
 
   api.post("/logout", (req, res) => {
@@ -823,10 +873,532 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
       return;
     }
     req.adminUser = session.u;
+    req.adminRole = session.role || process.env.ADMIN_ROLE || 'owner';
+    req.adminUserId = session.userId || null;
     next();
   });
 
-  api.get("/content", (req, res) => {
+  function staticTourById(staticTourId) {
+    const id = typeof staticTourId === "string" ? staticTourId.trim() : "";
+    if (!id || typeof ssr.getTours !== "function") return null;
+    for (const lang of ssr.SUPPORTED_LANGUAGES || [ssr.DEFAULT_LANGUAGE || "en"]) {
+      const tour = ssr.getTours(lang).find((item) => String(item?.id || "") === id);
+      if (tour) return tour;
+    }
+    return null;
+  }
+
+  function bookingActor(req) {
+    return { id: req.adminUserId || null, username: req.adminUser || null };
+  }
+
+  function overrideReasonFrom(body) {
+    return typeof body?.overrideReason === "string" ? body.overrideReason.trim() : "";
+  }
+
+  function requireBookingOverride(req, res, body) {
+    if (overrideReasonFrom(body) && !hasPermission(req.adminRole, 'bookings.override')) {
+      res.status(403).json({ error: "You do not have permission to override booking conflicts." });
+      return false;
+    }
+    return true;
+  }
+
+  function sendBookingException(res, error, fallbackMessage) {
+    if (error?.code === 'CONFLICT') {
+      return res.status(409).json({
+        error: error.message,
+        code: 'BOOKING_CONFLICT',
+        conflicts: Array.isArray(error.conflicts) ? error.conflicts : [],
+      });
+    }
+    if (error?.code === 'IDEMPOTENCY_CONFLICT') {
+      return res.status(409).json({ error: error.message, code: 'IDEMPOTENCY_CONFLICT' });
+    }
+    if (error?.code === 'VALIDATION') {
+      return res.status(422).json({ error: error.message, details: error.details || [] });
+    }
+    console.error(`[admin] ${fallbackMessage}:`, error?.message || error);
+    return res.status(503).json({ error: fallbackMessage });
+  }
+
+  api.get("/catalog/tours", requirePermission('catalog.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tour catalog is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json({ products: await listTourProducts(ssr.getTours(ssr.DEFAULT_LANGUAGE || 'en')) });
+    } catch (error) {
+      console.error("[admin] operational catalog list failed:", error.message);
+      res.status(503).json({ error: "The operational tour catalog is temporarily unavailable." });
+    }
+  });
+
+  const outreachBody = express.json({ limit: "220kb" });
+  api.post("/outreach/preview", requirePermission('outreach.read'), outreachBody, (req, res) => {
+    try {
+      res.json(previewOutreach(req.body));
+    } catch (error) {
+      if (error instanceof OutreachValidationError || error?.code === 'VALIDATION') {
+        return res.status(422).json({ error: error.message, details: error.details || [] });
+      }
+      console.error("[admin] outreach preview failed:", error?.message || error);
+      return res.status(500).json({ error: "La prévisualisation Outreach est temporairement indisponible." });
+    }
+  });
+
+  api.post("/outreach/simulate", requirePermission('outreach.simulate'), outreachBody, async (req, res) => {
+    try {
+      const result = simulateOutreach(req.body, {
+        suppressedEmails: Array.isArray(req.body?.suppressedEmails) ? req.body.suppressedEmails : [],
+      });
+      await audit(req, 'outreach.simulated', 'outreach_simulation', result.simulationId, {
+        totalRows: result.summary.totalRows,
+        validCount: result.summary.validCount,
+        invalidCount: result.summary.invalidCount,
+        duplicateCount: result.summary.duplicateCount,
+        suppressedCount: result.summary.suppressedCount,
+      });
+      return res.json(result);
+    } catch (error) {
+      if (error instanceof OutreachValidationError || error?.code === 'VALIDATION') {
+        return res.status(422).json({ error: error.message, details: error.details || [] });
+      }
+      console.error("[admin] outreach simulation failed:", error?.message || error);
+      return res.status(500).json({ error: "La simulation Outreach est temporairement indisponible." });
+    }
+  });
+
+  api.get("/dashboard", requireAnyPermission(['leads.read', 'bookings.read', 'calendar.read', 'customers.read', 'finance.read', 'fleet.read', 'reports.read']), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Le tableau de bord est indisponible jusqu’à la configuration de DATABASE_URL." });
+    try {
+      const permissions = permissionsForRole(req.adminRole);
+      res.json(await getAdminDashboard({ permissions }));
+    } catch (error) {
+      console.error("[admin] dashboard failed:", error.message);
+      res.status(503).json({ error: "Le tableau de bord est temporairement indisponible." });
+    }
+  });
+
+  api.get("/search", requireAnyPermission(['leads.read', 'bookings.read', 'customers.read', 'finance.read', 'reports.read']), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La recherche est indisponible jusqu’à la configuration de DATABASE_URL." });
+    try {
+      res.json(await searchAdminRecords({ ...req.query, permissions: permissionsForRole(req.adminRole) }));
+    } catch (error) {
+      console.error("[admin] global search failed:", error.message);
+      res.status(503).json({ error: "La recherche est temporairement indisponible." });
+    }
+  });
+
+  api.get("/fleet", requirePermission('fleet.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La flotte est indisponible jusqu’à la configuration de la base de données." });
+    try { res.json(await listCrmFleetVehicles()); }
+    catch (error) { console.error("[admin] fleet list failed:", error.message); res.status(503).json({ error: "La flotte est temporairement indisponible. Vérifiez que la migration 008 a été appliquée." }); }
+  });
+
+  api.patch("/fleet/:publicId", requirePermission('fleet.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La flotte est indisponible jusqu’à la configuration de la base de données." });
+    try {
+      const vehicle = await updateCrmFleetVehicle(req.params.publicId, req.body);
+      if (!vehicle) return res.status(404).json({ error: "Véhicule introuvable." });
+      await audit(req, 'fleet.vehicle_updated', 'fleet_vehicle', vehicle.publicId, { fields: Object.keys(req.body || {}) });
+      res.json(vehicle);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] fleet update failed:", error.message); res.status(503).json({ error: "La fiche véhicule n’a pas pu être mise à jour." });
+    }
+  });
+
+  api.post("/fleet/:publicId/maintenance", requirePermission('fleet.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "La flotte est indisponible." });
+    try {
+      const entry = await addFleetMaintenance(req.params.publicId, req.body, req.adminUserId);
+      if (!entry) return res.status(404).json({ error: "Véhicule introuvable." });
+      await audit(req, 'fleet.maintenance_added', 'fleet_maintenance', entry.publicId, { vehiclePublicId: entry.vehiclePublicId, category: entry.category });
+      res.status(201).json(entry);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] maintenance create failed:", error.message); res.status(503).json({ error: "Le journal de maintenance est temporairement indisponible." });
+    }
+  });
+
+  api.get("/customers", requirePermission('customers.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable until DATABASE_URL is configured." });
+    try { res.json(await listCustomers(req.query)); }
+    catch (error) { console.error("[admin] customer list failed:", error.message); res.status(503).json({ error: "Customer management is temporarily unavailable." }); }
+  });
+
+  api.get("/customers/options", requirePermission('quotes.read'), async (_req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer options are unavailable." });
+    try { res.json({ customers: await listCustomerOptions() }); }
+    catch (error) { console.error("[admin] customer options failed:", error.message); res.status(503).json({ error: "Customer options are temporarily unavailable." }); }
+  });
+
+  api.post("/customers", requirePermission('customers.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    try {
+      if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable." });
+      const customer = await createCustomer(req.body);
+      await audit(req, 'customer.created', 'customer', customer.publicId, { fields: Object.keys(req.body || {}) });
+      res.status(201).json(customer);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] customer create failed:", error.message); res.status(503).json({ error: "Customer could not be created." });
+    }
+  });
+
+  api.patch("/customers/:publicId", requirePermission('customers.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    try {
+      if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable." });
+      const customer = await updateCustomer(req.params.publicId, req.body);
+      if (!customer) return res.status(404).json({ error: "Customer not found." });
+      await audit(req, 'customer.updated', 'customer', customer.publicId, { fields: Object.keys(req.body || {}) });
+      res.json(customer);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] customer update failed:", error.message); res.status(503).json({ error: "Customer could not be updated." });
+    }
+  });
+
+  api.get("/customers/:publicId", requirePermission('customers.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await getCustomer(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Customer not found." });
+      res.json(result);
+    } catch (error) { console.error("[admin] customer detail failed:", error.message); res.status(503).json({ error: "Customer management is temporarily unavailable." }); }
+  });
+
+  api.get("/proformas", requirePermission('quotes.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try { res.json(await listProformas(req.query)); }
+    catch (error) { console.error("[admin] proforma list failed:", error.message); res.status(503).json({ error: "Proformas are temporarily unavailable." }); }
+  });
+  api.get("/proformas/:publicId", requirePermission('quotes.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try { const proforma = await getProforma(req.params.publicId); if (!proforma) return res.status(404).json({ error: "Proforma not found." }); res.json(proforma); }
+    catch (error) { console.error("[admin] proforma detail failed:", error.message); res.status(503).json({ error: "Proforma is temporarily unavailable." }); }
+  });
+  api.post("/proformas", requirePermission('quotes.write'), express.json({ limit: "50kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try { const proforma = await createProforma(req.body, req.adminUserId); await audit(req, 'proforma.created', 'proforma', proforma.publicId, { proformaNumber: proforma.proformaNumber }); res.status(201).json(proforma); }
+    catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] proforma create failed:", error.message); res.status(503).json({ error: "Proforma could not be created." }); }
+  });
+  api.post("/proformas/:publicId/lines", requirePermission('quotes.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await addProformaLine(req.params.publicId, req.body, req.adminUserId);
+      if (!proforma) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'proforma.prestation_added', 'proforma', proforma.publicId, { lineCount: proforma.lines.length });
+      res.status(201).json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma prestation failed:", error.message);
+      res.status(503).json({ error: "Prestation could not be added." });
+    }
+  });
+  api.patch("/proformas/:publicId/performed", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await markProformaPerformed(req.params.publicId, req.adminUserId);
+      if (!proforma) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'proforma.performed', 'proforma', proforma.publicId, { lineCount: proforma.lines.length });
+      res.json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma performed failed:", error.message);
+      res.status(503).json({ error: "Performance status could not be updated." });
+    }
+  });
+  api.patch("/proformas/:publicId/validate", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const proforma = await validateAndNumberProforma(req.params.publicId, req.adminUserId);
+      if (!proforma) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'proforma.validated', 'proforma', proforma.publicId, { proformaNumber: proforma.proformaNumber });
+      res.json(proforma);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma validation failed:", error.message);
+      res.status(503).json({ error: "Proforma could not be validated." });
+    }
+  });
+
+  api.patch("/proformas/:publicId/status", requirePermission('quotes.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try { const proforma = await updateProformaStatus(req.params.publicId, req.body?.status, req.adminUserId); if (!proforma) return res.status(404).json({ error: "Proforma not found." }); await audit(req, 'proforma.status_updated', 'proforma', proforma.publicId, { status: proforma.status }); res.json(proforma); }
+    catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] proforma status failed:", error.message); res.status(503).json({ error: "Proforma status could not be updated." }); }
+  });
+
+  api.get("/tax-rules", requirePermission('finance.read'), async (_req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tax rules are unavailable." });
+    try { res.json(await listTaxRules()); }
+    catch (error) { console.error("[admin] tax rule list failed:", error.message); res.status(503).json({ error: "Tax rules are temporarily unavailable." }); }
+  });
+  api.post("/tax-rules", requirePermission('finance.write'), express.json({ limit: "30kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Tax rules are unavailable." });
+    try {
+      const rule = await createTaxRule(req.body, req.adminUserId);
+      await audit(req, 'tax_rule.created', 'tax_rule_version', rule.publicId, { versionLabel: rule.versionLabel, effectiveOn: rule.effectiveOn });
+      res.status(201).json(rule);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] tax rule create failed:", error.message); res.status(503).json({ error: "Tax rule could not be saved." });
+    }
+  });
+  api.get("/invoice-sequences", requirePermission('finance.read'), async (_req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoice sequences are unavailable." });
+    try { res.json({ sequences: await getInvoiceSequences() }); }
+    catch (error) { console.error("[admin] invoice sequence list failed:", error.message); res.status(503).json({ error: "Invoice sequences are temporarily unavailable." }); }
+  });
+  api.post("/invoice-sequences", requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoice sequences are unavailable." });
+    try {
+      const sequence = await initializeInvoiceCounter(req.body?.year, req.body?.lastNumber);
+      await audit(req, 'invoice_sequence.initialized', 'invoice_sequence', String(sequence.year), { lastNumber: sequence.lastNumber });
+      res.status(201).json(sequence);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice sequence initialize failed:", error.message); res.status(503).json({ error: "Invoice sequence could not be initialized." });
+    }
+  });
+  api.get("/invoices", requirePermission('finance.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try { res.json(await listInvoices(req.query)); }
+    catch (error) { console.error("[admin] invoice list failed:", error.message); res.status(503).json({ error: "Invoices are temporarily unavailable." }); }
+  });
+  api.get("/invoices/:publicId", requirePermission('finance.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try { const invoice = await getInvoice(req.params.publicId); if (!invoice) return res.status(404).json({ error: "Invoice not found." }); res.json(invoice); }
+    catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] invoice detail failed:", error.message); res.status(503).json({ error: "Invoice is temporarily unavailable." }); }
+  });
+  api.post("/proformas/:publicId/invoice", requirePermission('quotes.write'), requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try {
+      const invoice = await createInvoiceFromProforma(req.params.publicId, req.adminUserId);
+      if (!invoice) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'invoice.created', 'invoice', invoice.publicId, { invoiceReference: invoice.invoiceReference, proformaPublicId: invoice.proformaPublicId });
+      res.status(201).json(invoice);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice conversion failed:", error.message); res.status(503).json({ error: "Invoice could not be created." });
+    }
+  });
+  api.get("/invoices/:publicId/payments", requirePermission('finance.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Payments are unavailable." });
+    try { res.json(await listPayments(req.params.publicId)); }
+    catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] payment list failed:", error.message); res.status(503).json({ error: "Payments are temporarily unavailable." }); }
+  });
+  api.post("/invoices/:publicId/payments", requirePermission('finance.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Payments are unavailable." });
+    try {
+      const payment = await addPayment(req.params.publicId, req.body, req.adminUserId);
+      if (!payment) return res.status(404).json({ error: "Invoice not found." });
+      await audit(req, `invoice.${payment.entryType}_recorded`, 'invoice', req.params.publicId, { paymentPublicId: payment.publicId, amountMad: payment.amountMad });
+      res.status(201).json(payment);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] payment create failed:", error.message); res.status(503).json({ error: "Payment could not be recorded." });
+    }
+  });
+
+  api.get("/bookings", requirePermission('bookings.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listBookings(req.query));
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] booking list failed:", error.message);
+      res.status(503).json({ error: "Bookings are temporarily unavailable." });
+    }
+  });
+
+  api.get("/bookings/:publicId", requirePermission('bookings.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await getBooking(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Booking not found." });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] booking detail failed:", error.message);
+      res.status(503).json({ error: "The booking is temporarily unavailable." });
+    }
+  });
+
+  api.post("/bookings", requirePermission('bookings.write'), express.json({ limit: "50kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    if (!requireBookingOverride(req, res, req.body)) return;
+    const staticTourId = req.body?.staticTourId || req.body?.tourId;
+    const staticTour = staticTourById(staticTourId);
+    if (!staticTour) return res.status(422).json({ error: "The selected tour product is not available.", details: ["Choose a tour from the known public catalog."] });
+    try {
+      const result = await createBooking(req.body, { staticTour, actor: bookingActor(req), overrideReason: overrideReasonFrom(req.body) });
+      if (result?.error) return res.status(422).json(result);
+      res.status(result?.duplicate ? 200 : 201).json(result);
+    } catch (error) {
+      return sendBookingException(res, error, "The booking could not be created.");
+    }
+  });
+
+  api.patch("/bookings/:publicId/status", requirePermission('bookings.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    if (!requireBookingOverride(req, res, req.body)) return;
+    try {
+      const result = await updateBookingStatus(req.params.publicId, req.body?.status, {
+        actor: bookingActor(req),
+        reason: req.body?.reason,
+        overrideReason: overrideReasonFrom(req.body),
+      });
+      if (!result) return res.status(404).json({ error: "Booking not found." });
+      if (result.error) return res.status(422).json(result);
+      res.json(result);
+    } catch (error) {
+      return sendBookingException(res, error, "The booking status could not be updated.");
+    }
+  });
+
+  api.put("/bookings/:publicId/resources", requirePermission('bookings.write'), express.json({ limit: "50kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Bookings are unavailable until DATABASE_URL is configured." });
+    if (!requireBookingOverride(req, res, req.body)) return;
+    try {
+      const result = await replaceBookingResources(req.params.publicId, req.body?.resources, {
+        actor: bookingActor(req),
+        overrideReason: overrideReasonFrom(req.body),
+      });
+      if (!result) return res.status(404).json({ error: "Booking not found." });
+      if (result.error) return res.status(422).json(result);
+      res.json(result);
+    } catch (error) {
+      return sendBookingException(res, error, "The booking resources could not be saved.");
+    }
+  });
+
+  api.get("/calendar", requirePermission('calendar.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "The operations calendar is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listCalendarEvents(req.query));
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] calendar list failed:", error.message);
+      res.status(503).json({ error: "The operations calendar is temporarily unavailable." });
+    }
+  });
+
+  api.get("/notifications/outbox", requirePermission('notifications.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) {
+      return res.status(503).json({ error: "Notification delivery status is unavailable until DATABASE_URL is configured." });
+    }
+    try {
+      res.json(await listNotificationOutbox(req.query));
+    } catch (error) {
+      console.error("[admin] notification outbox list failed:", error.message);
+      res.status(503).json({ error: "Notification delivery status is temporarily unavailable." });
+    }
+  });
+
+  api.get("/audit", requirePermission('reports.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Audit history is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json(await listAuditEvents(req.query));
+    } catch (error) {
+      console.error("[admin] audit list failed:", error.message);
+      res.status(503).json({ error: "Audit history is temporarily unavailable." });
+    }
+  });
+
+  api.get("/staff", requirePermission('staff.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Staff directory is unavailable until DATABASE_URL is configured." });
+    try {
+      res.json({ staff: await listStaffUsers() });
+    } catch (error) {
+      console.error("[admin] staff list failed:", error.message);
+      res.status(503).json({ error: "Staff directory is temporarily unavailable." });
+    }
+  });
+  api.get("/leads", requirePermission('leads.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+      return;
+    }
+    try {
+      res.json(await listLeads(req.query));
+    } catch (error) {
+      console.error("[admin] lead list failed:", error.message);
+      res.status(503).json({ error: "The lead inbox is temporarily unavailable." });
+    }
+  });
+
+  api.get("/leads/statuses", requirePermission('leads.read'), (req, res) => res.json({ statuses: STATUSES }));
+
+  api.get("/leads/:publicId", requirePermission('leads.read'), async (req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+      return;
+    }
+    try {
+      const result = await getLead(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead detail failed:", error.message);
+      res.status(503).json({ error: "The lead is temporarily unavailable." });
+    }
+  });
+
+  api.patch("/leads/:publicId/status", requirePermission('leads.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await updateLeadStatus(req.params.publicId, req.body?.status, req.adminUser);
+      if (result?.error) return res.status(422).json(result);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.status_changed', 'lead', req.params.publicId, { status: result.status, changed: result.changed });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead status update failed:", error.message);
+      res.status(503).json({ error: "The lead could not be updated." });
+    }
+  });
+
+  api.post("/leads/:publicId/notes", requirePermission('leads.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await addLeadNote(req.params.publicId, req.body?.note, req.adminUser);
+      if (result?.error) return res.status(422).json(result);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.note_added', 'lead', req.params.publicId);
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("[admin] lead note failed:", error.message);
+      res.status(503).json({ error: "The note could not be saved." });
+    }
+  });
+
+  api.patch("/leads/:publicId/assignment", requirePermission('leads.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await assignLead(req.params.publicId, req.body?.staffUserId, req.adminUser);
+      if (result?.error) return res.status(422).json(result);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.assignment_changed', 'lead', req.params.publicId, { assignedTo: result.assignedTo });
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead assignment failed:", error.message);
+      res.status(503).json({ error: "The lead assignment could not be saved." });
+    }
+  });
+
+  api.delete("/leads", requirePermission('leads.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await softDeleteLeads(req.body?.publicIds, req.adminUser);
+      for (const publicId of result.deleted) await audit(req, 'lead.archived', 'lead', publicId);
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead archive failed:", error.message);
+      res.status(503).json({ error: "The selected leads could not be archived." });
+    }
+  });
+
+  const ownerOrAdmin = requirePermission('admin.tools');
+
+  api.get("/content", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
     res.json({
       keys: ssr.getContentKeys().map((key) => ({
@@ -840,7 +1412,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     });
   });
 
-  api.get("/content/:key", (req, res) => {
+  api.get("/content/:key", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
     const { key } = req.params;
     if (!knownKeys().has(key)) {
@@ -856,7 +1428,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     });
   });
 
-  api.put("/content/:key", express.json({ limit: "15mb" }), async (req, res) => {
+  api.put("/content/:key", ownerOrAdmin, express.json({ limit: "15mb" }), async (req, res) => {
     const { key } = req.params;
     if (!knownKeys().has(key)) {
       res.status(404).json({ error: `Unknown content key "${key}".` });
@@ -887,7 +1459,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
       .json(status === 200 ? { ...body, updatedAt: store.updatedAt[key], ...(sanitized.changed ? { sanitized: true, value } : {}) } : body);
   });
 
-  api.delete("/content/:key", async (req, res) => {
+  api.delete("/content/:key", ownerOrAdmin, async (req, res) => {
     const { key } = req.params;
     const [status, body] = await serialized(async () => {
       reloadFromDisk({ force: true });
@@ -901,7 +1473,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.status(status).json(body);
   });
 
-  api.get("/media", async (req, res) => {
+  api.get("/media", ownerOrAdmin, async (req, res) => {
     const names = (await fsp.readdir(uploadsDir)).filter((name) => UPLOAD_NAME_PATTERN.test(name));
     const files = await Promise.all(
       names.map(async (name) => {
@@ -913,7 +1485,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.json({ files });
   });
 
-  api.post("/media", express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }), async (req, res) => {
+  api.post("/media", ownerOrAdmin, express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }), async (req, res) => {
     const buffer = req.body;
     const type = Buffer.isBuffer(buffer) ? detectImageType(buffer) : null;
     if (!type) {
@@ -925,7 +1497,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.status(201).json({ name, url: `/uploads/${name}`, size: buffer.length });
   });
 
-  api.delete("/media/:name", async (req, res) => {
+  api.delete("/media/:name", ownerOrAdmin, async (req, res) => {
     const { name } = req.params;
     if (!UPLOAD_NAME_PATTERN.test(name)) {
       res.status(400).json({ error: "Invalid file name." });
@@ -944,11 +1516,11 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.json({ ok: true });
   });
 
-  api.get("/backups", async (req, res) => {
+  api.get("/backups", ownerOrAdmin, async (req, res) => {
     res.json({ backups: await listBackups() });
   });
 
-  api.post("/backups/:name/restore", async (req, res) => {
+  api.post("/backups/:name/restore", ownerOrAdmin, async (req, res) => {
     const { name } = req.params;
     if (!BACKUP_NAME_PATTERN.test(name)) {
       res.status(400).json({ error: "Invalid backup name." });
@@ -965,19 +1537,19 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.status(status).json(body);
   });
 
-  api.get("/export", (req, res) => {
+  api.get("/export", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
     const date = new Date().toISOString().slice(0, 10);
     res.set("Content-Disposition", `attachment; filename="yassinetravel-content-${date}.json"`);
     res.type("application/json").send(JSON.stringify(store, null, 2));
   });
 
-  api.post("/import", express.json({ limit: "30mb" }), async (req, res) => {
+  api.post("/import", ownerOrAdmin, express.json({ limit: "30mb" }), async (req, res) => {
     const [status, body] = await serialized(() => replaceAll(req.body));
     res.status(status).json(body);
   });
 
-  api.get("/git/status", async (req, res) => {
+  api.get("/git/status", ownerOrAdmin, async (req, res) => {
     if (gitPushEnabled && github && !github.invalid) {
       try {
         const { changes } = await githubDiff();
@@ -996,7 +1568,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     res.json({ available: true, branch: info.branch, remote: info.remote, ...pending });
   });
 
-  api.post("/git/push", express.json({ limit: "10kb" }), async (req, res) => {
+  api.post("/git/push", ownerOrAdmin, express.json({ limit: "10kb" }), async (req, res) => {
     // Serialized with saves so a half-written overrides file is never committed.
     const [status, body] = await serialized(() => pushContent(req.adminUser, req.body?.message));
     res.status(status).json(body);

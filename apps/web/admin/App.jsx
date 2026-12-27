@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import { buildNavigation, findCatalogItem } from './catalog';
+import { buildNavigation, blogTranslationStatus, findCatalogItem } from './catalog';
 import { DatasetEditor, EditorContext, ImagePicker } from './editor';
+import { LeadsPage } from './LeadsPage';
+import { OperationsPage } from './OperationsPage';
+import { RowActions, SelectionCheckbox, SelectionToolbar } from './RowControls';
 
 function formatDate(value) {
 	if (!value) return '';
@@ -16,6 +19,428 @@ function formatSize(bytes) {
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
 	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function permissionAllowed(session, permission) {
+	return session.permissions?.includes('*') || session.permissions?.includes(permission);
+}
+
+const NAV_LABELS = {
+	dashboard: 'Aujourd’hui',
+	leads: 'Demandes',
+	customers: 'Clients',
+	calendar: 'Calendrier',
+	bookings: 'Réservations',
+	audit: 'Journal',
+	media: 'Médiathèque',
+	backups: 'Sauvegardes',
+};
+
+function formatDashboardDate(value) {
+	if (!value) return '—';
+	try { return new Date(`${String(value).slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); }
+	catch { return String(value); }
+}
+
+function formatMad(value) {
+	return `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))} MAD`;
+}
+
+const MONTH_LABELS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+
+function DashboardKpis({ data }) {
+	const finance = data?.unpaidAmounts?.totals;
+	const totals = data?.summaries?.totals;
+	const fleet = data?.vehicleDocuments?.totals;
+	const cards = [
+		['TTC prestations', formatMad(totals?.totalTtcMad), 'Chiffre d’affaires prestation'],
+		['Coûts directs', formatMad(totals?.directCostsMad), 'Coûts saisis sur les prestations'],
+		['Marge brute', formatMad(totals?.grossMarginMad), 'TTC moins coûts directs'],
+		['Résultat estimé', formatMad(totals?.estimatedResultMad), 'Marge brute moins maintenance'],
+		['Encaissé', formatMad(finance?.collectedMad), 'Factures et remboursements'],
+		['À recouvrer', formatMad(finance?.outstandingMad), 'Soldes de factures'],
+		['Prestations', String(totals?.prestations ?? '—'), 'Hors prestations annulées'],
+		['Véhicules actifs', String(fleet?.activeVehicles ?? '—'), `${fleet?.alerts ?? 0} alerte(s) document`],
+	];
+	return <section className="adm-today-kpis" aria-label="Indicateurs du tableau de bord">{cards.map(([label, value, note]) => <article className="adm-today-kpi" key={label}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</section>;
+}
+
+function DashboardMonthlySummary({ data }) {
+	if (!data?.summaries?.available) return null;
+	return <section className="adm-today-section adm-today-summary"><div className="adm-today-section-head"><div><h3>Synthèse annuelle {data.year}</h3><p className="adm-muted adm-small">Prestations, coûts directs, marge et maintenance par mois.</p></div><span className="adm-muted adm-small">{data.summaries.totals?.prestations ?? 0} prestations</span></div><div className="adm-table-scroll"><table className="adm-table"><caption className="adm-sr-only">Synthèse mensuelle des prestations et de la maintenance</caption><thead><tr><th>Mois</th><th>Prestations</th><th>Total TTC</th><th>Coûts directs</th><th>Marge brute</th><th>Maintenance</th></tr></thead><tbody>{(data.summaries.months || []).map((row) => <tr key={row.month}><th scope="row">{MONTH_LABELS[row.month - 1]}</th><td>{row.prestations}</td><td>{formatMad(row.totalTtcMad)}</td><td>{formatMad(row.directCostsMad)}</td><td>{formatMad(row.grossMarginMad)}</td><td>{formatMad(row.maintenanceMad)}</td></tr>)}</tbody></table></div></section>;
+}
+
+function DashboardSection({ title, description, state, onOpen, renderItem, emptyMessage }) {
+	return <section className="adm-today-section">
+		<div className="adm-today-section-head"><div><h3>{title}</h3><p className="adm-muted adm-small">{description}</p></div>{state?.available && state.total > state.items.length ? <button className="adm-link" type="button" onClick={onOpen}>Voir tout</button> : null}</div>
+		{!state ? <p className="adm-muted adm-state">Chargement…</p> : null}
+		{state && !state.available ? <div className="adm-state adm-state-warning">{state.reason}</div> : null}
+		{state?.available && state.items.length === 0 ? <p className="adm-muted adm-state">{emptyMessage}</p> : null}
+		{state?.available && state.items.length > 0 ? <ul className="adm-today-list">{state.items.map(renderItem)}</ul> : null}
+	</section>;
+}
+
+function TodayPage({ session, navigate }) {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState('');
+	const [search, setSearch] = useState('');
+	const [results, setResults] = useState(null);
+	const [searchError, setSearchError] = useState('');
+	const load = useCallback(async () => {
+		setError('');
+		try { setData(await api.listDashboard()); }
+		catch (err) { setError(err.message); }
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	useEffect(() => {
+		if (!search.trim()) { setResults(null); setSearchError(''); return undefined; }
+		const timer = setTimeout(async () => {
+			try { setSearchError(''); setResults(await api.search({ search: search.trim() })); }
+			catch (err) { setSearchError(err.message); setResults(null); }
+		}, 250);
+		return () => clearTimeout(timer);
+	}, [search]);
+	const openResult = (result) => {
+		if (result.type === 'lead') navigate({ type: 'leads', publicId: result.publicId });
+		else if (result.type === 'booking') navigate({ type: 'bookings', publicId: result.publicId });
+		else navigate({ type: 'customers', publicId: result.publicId });
+	};
+	return <div className="adm-page adm-today">
+		<header className="adm-toolbar adm-today-hero"><div><p className="adm-eyebrow">Centre de contrôle</p><h2>Aujourd’hui</h2><p className="adm-muted">Les éléments opérationnels réellement disponibles dans votre système.</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		<div className="adm-search-box"><label className="adm-label" htmlFor="adm-global-search">Recherche globale</label><input id="adm-global-search" className="adm-input adm-search-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, e-mail, référence ou tour…" />
+			{searchError ? <p className="adm-alert adm-alert-error">{searchError}</p> : null}
+			{results ? <div className="adm-search-results" role="region" aria-label="Résultats de recherche">{results.results.length ? results.results.map((result) => <button type="button" key={`${result.type}-${result.publicId}`} onClick={() => openResult(result)}><span className="adm-search-type">{result.type === 'lead' ? 'Demande' : result.type === 'booking' ? 'Réservation' : 'Client'}</span><strong>{result.title}</strong><span>{result.subtitle || result.status || result.publicId}</span></button>) : <p className="adm-muted adm-state">Aucun résultat.</p>}</div> : null}
+		</div>
+		{error ? <div className="adm-alert adm-alert-error"><strong>{error}</strong><button className="adm-btn adm-btn-small" type="button" onClick={load}>Réessayer</button></div> : null}
+		{data ? <DashboardKpis data={data} /> : null}
+		{data ? <DashboardMonthlySummary data={data} /> : null}
+		<div className="adm-today-grid">
+			<DashboardSection title="Nouvelles demandes" description="À traiter en priorité" state={data?.newLeads} onOpen={() => navigate({ type: 'leads' })} emptyMessage="Aucune nouvelle demande." renderItem={(lead) => <li key={lead.publicId} className="adm-today-item"><button type="button" onClick={() => navigate({ type: 'leads', publicId: lead.publicId })}><strong>{lead.fullName}</strong><span>{lead.email || lead.phone || 'Contact non renseigné'}</span><small>{lead.source} · {formatDate(lead.createdAt)}</small></button></li>} />
+			<DashboardSection title="Prochains voyages" description="Réservations dans les 90 prochains jours" state={data?.upcomingTrips} onOpen={() => navigate({ type: 'bookings' })} emptyMessage="Aucun voyage à venir." renderItem={(booking) => <li key={booking.publicId} className="adm-today-item"><button type="button" onClick={() => navigate({ type: 'bookings', publicId: booking.publicId })}><strong>{booking.customerName || booking.staticTourId}</strong><span>{formatDashboardDate(booking.startDate)} · {booking.partySize} voyageur{booking.partySize === 1 ? '' : 's'}</span><small>{booking.status}</small></button></li>} />
+			<DashboardSection title="Montants impayés" description="Suivi financier" state={data?.unpaidAmounts} emptyMessage="Aucun montant impayé enregistré." renderItem={(item) => <li key={item.id}>{item.label}</li>} />
+			<DashboardSection title="Documents véhicules" description="Échéances à surveiller" state={data?.vehicleDocuments} emptyMessage="Aucun document de véhicule enregistré." renderItem={(item) => <li key={item.id}>{item.label}</li>} />
+		</div>
+	</div>;
+}
+
+function FleetPage({ canWrite = false }) {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState('');
+	const [busyId, setBusyId] = useState('');
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
+	const load = useCallback(async () => {
+		try { setData(await api.listFleet()); setError(''); }
+		catch (err) { setError(err.message); }
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	const edit = async (vehicle, field, value) => {
+		setBusyId(vehicle.publicId);
+		setError('');
+		try {
+			await api.updateFleetVehicle(vehicle.publicId, { [field]: value });
+			await load();
+		} catch (err) { setError(err.message); }
+		finally { setBusyId(''); }
+	};
+	const formatInsurance = (vehicle) => {
+		if (!vehicle.insuranceExpiresOn) return 'Non renseignée';
+		const formatted = new Date(`${vehicle.insuranceExpiresOn}T12:00:00Z`).toLocaleDateString('fr-FR');
+		const label = vehicle.insuranceState === 'expired' ? 'Expirée' : vehicle.insuranceState === 'expiring' ? 'À renouveler bientôt' : 'Valide';
+		return `${label} · ${formatted}`;
+	};
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Flotte</h2><p className="adm-muted adm-small">{data ? `${data.total} véhicules enregistrés` : 'Registre des véhicules, documents et maintenance'}</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		{error ? <div className="adm-alert adm-alert-error"><strong>{error}</strong><button className="adm-btn adm-btn-small" type="button" onClick={load}>Réessayer</button></div> : null}
+		{!data && !error ? <p className="adm-muted adm-pad">Chargement de la flotte…</p> : null}
+		{data?.vehicles.length === 0 ? <p className="adm-muted adm-pad">Aucun véhicule enregistré.</p> : null}
+		{data?.vehicles.length ? <div className="adm-card adm-table-scroll"><SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}><span className="adm-muted adm-small">Les véhicules sont gérés individuellement pour éviter la suppression de documents et de maintenance.</span></SelectionToolbar><table className="adm-table adm-fleet-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.vehicles.length > 0 && data.vehicles.every((vehicle) => selectedIds.has(vehicle.publicId))} onChange={() => setSelectedIds((current) => { const ids = data.vehicles.map((vehicle) => vehicle.publicId); const all = ids.every((id) => current.has(id)); const next = new Set(current); ids.forEach((id) => all ? next.delete(id) : next.add(id)); return next; })} label="Sélectionner tous les véhicules" /></th><th>Code</th><th>Marque</th><th>Immatriculation</th><th>Places</th><th>Année</th><th>Chauffeur habituel</th><th>Statut</th><th>Km actuel</th><th>Assurance</th><th>Visite technique</th><th>Vignette</th><th>Maintenance récente</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>
+			{data.vehicles.map((vehicle) => <tr key={vehicle.publicId}>
+				<td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(vehicle.publicId)} onChange={() => setSelectedIds((current) => { const next = new Set(current); if (next.has(vehicle.publicId)) next.delete(vehicle.publicId); else next.add(vehicle.publicId); return next; })} label={`Sélectionner ${vehicle.registration}`} /></td><td>{vehicle.sourceCode}</td><td>{vehicle.make}</td><td><strong>{vehicle.registration}</strong></td><td>{vehicle.passengerCapacity}</td><td>{vehicle.modelYear}</td>
+				<td>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Chauffeur habituel ${vehicle.registration}`} defaultValue={vehicle.usualDriver || ''} placeholder="Non renseigné" onBlur={(event) => { const value = event.target.value.trim() || null; if (value !== (vehicle.usualDriver || null)) edit(vehicle, 'usualDriver', value); }} /> : vehicle.usualDriver || 'Non renseigné'}</td>
+				<td>{canWrite ? <select className="adm-input adm-fleet-input" aria-label={`Statut ${vehicle.registration}`} value={vehicle.status} disabled={busyId === vehicle.publicId} onChange={(event) => edit(vehicle, 'status', event.target.value)}><option value="active">Actif</option><option value="maintenance">En maintenance</option><option value="inactive">Inactif</option></select> : vehicle.status === 'active' ? 'Actif' : vehicle.status === 'maintenance' ? 'En maintenance' : 'Inactif'}</td>
+				<td>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Kilométrage ${vehicle.registration}`} type="number" min="0" step="1" defaultValue={vehicle.odometerKm ?? ''} placeholder="Non renseigné" onBlur={(event) => { const value = event.target.value === '' ? null : Number(event.target.value); if (value !== vehicle.odometerKm) edit(vehicle, 'odometerKm', value); }} /> : vehicle.odometerKm == null ? 'Non renseigné' : new Intl.NumberFormat('fr-FR').format(vehicle.odometerKm)}</td>
+				<td><span className={`adm-fleet-insurance adm-fleet-insurance-${vehicle.insuranceState}`}>{formatInsurance(vehicle)}</span>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Échéance assurance ${vehicle.registration}`} type="date" value={vehicle.insuranceExpiresOn || ''} disabled={busyId === vehicle.publicId} onChange={(event) => edit(vehicle, 'insuranceExpiresOn', event.target.value || null)} /> : null}</td>
+				<td><span className={`adm-fleet-insurance adm-fleet-insurance-${vehicle.technicalInspectionState}`}>{vehicle.technicalInspectionExpiresOn ? `${vehicle.technicalInspectionState === 'expired' ? 'Expirée' : vehicle.technicalInspectionState === 'expiring' ? 'À renouveler bientôt' : 'Valide'} · ${new Date(`${vehicle.technicalInspectionExpiresOn}T12:00:00Z`).toLocaleDateString('fr-FR')}` : 'Non renseignée'}</span>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Visite technique ${vehicle.registration}`} type="date" value={vehicle.technicalInspectionExpiresOn || ''} onChange={(event) => edit(vehicle, 'technicalInspectionExpiresOn', event.target.value || null)} /> : null}</td>
+				<td><span className={`adm-fleet-insurance adm-fleet-insurance-${vehicle.vignetteState}`}>{vehicle.vignetteExpiresOn ? `${vehicle.vignetteState === 'expired' ? 'Expirée' : vehicle.vignetteState === 'expiring' ? 'À renouveler bientôt' : 'Valide'} · ${new Date(`${vehicle.vignetteExpiresOn}T12:00:00Z`).toLocaleDateString('fr-FR')}` : 'Non renseignée'}</span>{canWrite ? <input className="adm-input adm-fleet-input" aria-label={`Vignette ${vehicle.registration}`} type="date" value={vehicle.vignetteExpiresOn || ''} onChange={(event) => edit(vehicle, 'vignetteExpiresOn', event.target.value || null)} /> : null}</td>
+				<td>{vehicle.maintenance?.length ? <ul className="adm-maintenance-list">{vehicle.maintenance.map((entry) => <li key={entry.publicId}><strong>{entry.occurredOn}</strong> · {entry.description}{entry.costMad ? ` · ${entry.costMad} MAD` : ''}{entry.odometerKm != null ? ` · ${new Intl.NumberFormat('fr-FR').format(entry.odometerKm)} km` : ''}</li>)}</ul> : 'Aucune entrée'}{canWrite ? <MaintenanceForm onSave={async (body) => { await api.addFleetMaintenance(vehicle.publicId, body); await load(); }} /> : null}</td><td className="adm-actions-col"><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="Les véhicules et leur maintenance sont conservés pour l’historique" /></td>
+			</tr>)}
+		</tbody></table></div> : null}
+	</div>;
+}
+
+function MaintenanceForm({ vehicle, onSave }) {
+	const [open, setOpen] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState('');
+	return <div className="adm-maintenance-form">{open ? <form onSubmit={async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setError(''); try { await onSave({ occurredOn: form.get('occurredOn'), category: form.get('category'), description: form.get('description'), costMad: form.get('costMad') || null, odometerKm: form.get('odometerKm') || null }); setOpen(false); } catch (err) { setError(err.message); } finally { setBusy(false); } }}><label className="adm-label">Date <input className="adm-input" type="date" name="occurredOn" required /></label><label className="adm-label">Type <select className="adm-input" name="category"><option value="service">Entretien</option><option value="repair">Réparation</option><option value="inspection">Inspection</option><option value="tires">Pneus</option><option value="other">Autre</option></select></label><label className="adm-label">Description <input className="adm-input" name="description" required maxLength="1000" /></label><label className="adm-label">Coût MAD <input className="adm-input" name="costMad" inputMode="decimal" /></label><label className="adm-label">Kilométrage <input className="adm-input" name="odometerKm" type="number" min="0" max="2000000" /></label>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}<button className="adm-btn adm-btn-small" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button></form> : <button className="adm-btn adm-btn-small" type="button" onClick={() => setOpen(true)}>Ajouter maintenance</button>}</div>;
+}
+
+function ProformasPage({ canWrite = false, canFinanceWrite = false, canCreateCustomer = false }) {
+	const [data, setData] = useState(null);
+	const [customers, setCustomers] = useState([]);
+	const [vehicles, setVehicles] = useState([]);
+	const [error, setError] = useState('');
+	const [customerError, setCustomerError] = useState('');
+	const [loadingCustomers, setLoadingCustomers] = useState(true);
+	const [busy, setBusy] = useState(false);
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
+	const [customerPublicId, setCustomerPublicId] = useState('');
+	const [showCustomerForm, setShowCustomerForm] = useState(false);
+	const [newCustomer, setNewCustomer] = useState({ fullName: '', ice: '', address: '', phone: '', email: '' });
+	const load = useCallback(async () => {
+		setLoadingCustomers(true);
+		try {
+			const [proformas, clientOptions, fleet] = await Promise.all([api.listProformas(), api.listCustomers({ page: 1, pageSize: 100 }), api.listFleet()]);
+			setData(proformas);
+			setCustomers(Array.isArray(clientOptions.customers) ? clientOptions.customers : []);
+			setCustomerPublicId((current) => current && clientOptions.customers?.some((customer) => customer.publicId === current) ? current : '');
+			setVehicles(fleet.vehicles);
+			setError('');
+			setCustomerError('');
+		} catch (err) {
+			setError(err.message);
+			setCustomerError(err.message);
+		} finally {
+			setLoadingCustomers(false);
+		}
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	const changeStatus = async (proforma, status) => { try { setError(''); await api.updateProformaStatus(proforma.publicId, status); await load(); } catch (err) { setError(err.message); } };
+	const validate = async (proforma) => { try { setError(''); await api.validateProforma(proforma.publicId); await load(); } catch (err) { setError(err.message); } };
+	const convertToInvoice = async (proforma) => { try { setError(''); await api.convertProformaToInvoice(proforma.publicId); await load(); } catch (err) { setError(err.message); } };
+	const toggleProforma = (publicId) => setSelectedIds((current) => { const next = new Set(current); if (next.has(publicId)) next.delete(publicId); else next.add(publicId); return next; });
+		const toggleAllProformas = () => setSelectedIds((current) => { const ids = data?.proformas?.map((proforma) => proforma.publicId) || []; const all = ids.length > 0 && ids.every((id) => current.has(id)); const next = new Set(current); ids.forEach((id) => all ? next.delete(id) : next.add(id)); return next; });
+		const createCustomerInline = async () => {
+		setBusy(true);
+		setCustomerError('');
+		try {
+			const customer = await api.createCustomer({ fullName: newCustomer.fullName, ice: newCustomer.ice || null, address: newCustomer.address || null, phone: newCustomer.phone || null, email: newCustomer.email || null });
+			setCustomers((current) => [...current, customer].sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr')));
+			setCustomerPublicId(customer.publicId);
+			setNewCustomer({ fullName: '', ice: '', address: '', phone: '', email: '' });
+			setShowCustomerForm(false);
+		} catch (err) { setCustomerError(err.message); }
+		finally { setBusy(false); }
+	};
+	const submit = async (event) => {
+		event.preventDefault();
+		const formElement = event.currentTarget;
+		const form = new FormData(event.currentTarget);
+		const customerPublicId = String(form.get('customerPublicId') || '');
+		if (!/^(?:[a-f0-9]{26}|[a-f0-9]{32})$/i.test(customerPublicId)) {
+			setError('Sélectionnez un client valide avant de créer la proforma.');
+			return;
+		}
+		setBusy(true);
+		setError('');
+		try {
+			const created = await api.createProforma({ customerPublicId, lines: [{ description: form.get('description'), serviceDate: form.get('serviceDate') || null, quantity: form.get('quantity'), unitPriceHtMad: form.get('unitPriceHtMad'), vatRate: form.get('vatRate'), directCostMad: form.get('directCostMad') || '0', prestationStatus: form.get('prestationStatus'), printHelper: form.get('printHelper') || null, invoiceHelper: form.get('invoiceHelper') || null, vehiclePublicId: form.get('vehiclePublicId') || null }] });
+			setData((current) => ({ ...current, proformas: [created, ...(current?.proformas || [])] }));
+			formElement.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const print = async (id) => { const w = window.open('', '_blank'); try { if (!w) throw new Error('Autorisez la fenêtre d’impression.'); w.opener = null; const p = await api.getProforma(id); const rows = p.lines.map((line) => `<tr><td>${escapeHtml(line.description)}</td><td>${escapeHtml(line.quantity)}</td><td>${escapeHtml(line.unitPriceHtMad)}</td><td>${escapeHtml(line.vatRate)}%</td><td>${escapeHtml(line.lineTotalMad)}</td></tr>`).join(''); w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>${escapeHtml(p.proformaNumber)}</title><style>body{font:15px Arial;margin:40px;color:#222}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{border-bottom:1px solid #bbb;padding:10px;text-align:left}.total{text-align:right}button{padding:10px}</style><h1>Proforma ${escapeHtml(p.proformaNumber)}</h1><p>Document provisoire · MAD</p><h2>${escapeHtml(p.customerName)}</h2><p>${escapeHtml(p.customerAddress || '')} ${escapeHtml(p.customerCity || '')} · ICE ${escapeHtml(p.customerIce || '—')}</p><table><thead><tr><th>Description</th><th>Qté</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead><tbody>${rows}</tbody></table><p class="total">Total HT : ${escapeHtml(p.subtotalMad)} MAD<br>TVA : ${escapeHtml(p.taxTotalMad)} MAD<br><strong>Total TTC : ${escapeHtml(p.totalMad)} MAD</strong></p><button id="print-button">Imprimer / Enregistrer en PDF</button></html>`); w.document.close(); w.document.getElementById('print-button').addEventListener('click', () => w.print()); } catch (err) { w?.close(); setError(err.message); } };
+	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Proformas</h2><p className="adm-muted adm-small">Documents provisoires · montants MAD</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submit}><h3>Nouvelle proforma</h3><label className="adm-label">Client<select className="adm-input" name="customerPublicId" value={customerPublicId} onChange={(event) => setCustomerPublicId(event.target.value)} required disabled={loadingCustomers || customers.length === 0}><option value="">{loadingCustomers ? 'Chargement des clients…' : customers.length === 0 ? 'Aucun client disponible' : 'Choisir…'}</option>{customers.map((customer) => <option key={customer.publicId} value={customer.publicId}>{customer.fullName}{customer.email ? ` · ${customer.email}` : ''}</option>)}</select></label>{canCreateCustomer ? <button className="adm-btn adm-btn-small" type="button" onClick={() => setShowCustomerForm((open) => !open)}>{showCustomerForm ? 'Fermer création client' : 'Créer un client ici'}</button> : null}{showCustomerForm && canCreateCustomer ? <div className="adm-inline-form"><label className="adm-label">Nom<input className="adm-input" name="newCustomerName" value={newCustomer.fullName} onChange={(event) => setNewCustomer((current) => ({ ...current, fullName: event.target.value }))} maxLength="160" /></label><label className="adm-label">ICE (facultatif)<input className="adm-input" name="newCustomerIce" value={newCustomer.ice} onChange={(event) => setNewCustomer((current) => ({ ...current, ice: event.target.value }))} maxLength="40" /></label><label className="adm-label">Adresse<input className="adm-input" name="newCustomerAddress" value={newCustomer.address} onChange={(event) => setNewCustomer((current) => ({ ...current, address: event.target.value }))} maxLength="300" /></label><label className="adm-label">Téléphone<input className="adm-input" name="newCustomerPhone" value={newCustomer.phone} onChange={(event) => setNewCustomer((current) => ({ ...current, phone: event.target.value }))} maxLength="40" /></label><label className="adm-label">E-mail<input className="adm-input" name="newCustomerEmail" type="email" value={newCustomer.email} onChange={(event) => setNewCustomer((current) => ({ ...current, email: event.target.value }))} maxLength="254" /></label><button className="adm-btn" type="button" onClick={createCustomerInline} disabled={busy || !newCustomer.fullName.trim()}>{busy ? 'Création…' : 'Créer et sélectionner'}</button></div> : null}{customerError ? <div className="adm-alert adm-alert-error">{customerError} <button className="adm-link" type="button" onClick={load}>Réessayer</button></div> : null}<label className="adm-label">Description<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Date de prestation<input className="adm-input" name="serviceDate" type="date" /></label><label className="adm-label">Quantité<input className="adm-input" name="quantity" defaultValue="1" inputMode="decimal" required /></label><label className="adm-label">Prix unitaire HT (MAD)<input className="adm-input" name="unitPriceHtMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" defaultValue="10" inputMode="decimal" required /></label><label className="adm-label">Coûts directs (MAD)<input className="adm-input" name="directCostMad" defaultValue="0" inputMode="decimal" /></label><label className="adm-label">Statut<select className="adm-input" name="prestationStatus" defaultValue="planned"><option value="planned">Prévue</option><option value="confirmed">Confirmée</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select></label><label className="adm-label">Véhicule (facultatif)<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><label className="adm-label">Aide impression<input className="adm-input" name="printHelper" maxLength="255" /></label><label className="adm-label">Aide facture<input className="adm-input" name="invoiceHelper" maxLength="255" /></label><button className="adm-btn adm-btn-primary" disabled={busy || loadingCustomers || customers.length === 0}>{busy ? 'Création…' : 'Créer brouillon'}</button></form> : null}{data ? <div className="adm-card adm-table-scroll"><SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}><span className="adm-muted adm-small">Suppression désactivée : les proformas restent liées aux prestations et factures.</span></SelectionToolbar><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.proformas.length > 0 && data.proformas.every((proforma) => selectedIds.has(proforma.publicId))} onChange={toggleAllProformas} label="Sélectionner toutes les proformas" /></th><th>Référence</th><th>Client</th><th>Statut</th><th>Total MAD</th><th>Créée</th><th>Document</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>{data.proformas.map((p) => <tr key={p.publicId}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(p.publicId)} onChange={() => toggleProforma(p.publicId)} label={`Sélectionner ${p.proformaNumber || p.publicId}`} /></td><td>{p.proformaNumber || 'Brouillon · sans numéro'}{p.enquiryReference ? <><br /><span className="adm-muted adm-small">{p.enquiryReference}</span></> : null}</td><td>{p.customerName}</td><td>{p.status}</td><td>{p.totalMad}</td><td>{formatDate(p.createdAt)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => print(p.publicId)}>Imprimer / PDF</button>{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => validate(p)}>Valider · attribuer PF</button> : null}{canWrite && p.status === 'draft' ? <button className="adm-btn adm-btn-small" type="button" onClick={() => changeStatus(p, 'cancelled')}>Annuler</button> : null}{canFinanceWrite && canWrite && p.status === 'accepted' ? <button className="adm-btn adm-btn-small adm-btn-primary" type="button" onClick={() => convertToInvoice(p)}>Créer la facture</button> : null}</td><td className="adm-actions-col"><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="La proforma se modifie depuis la vue Prestations" /></td></tr>)}</tbody></table>{data.proformas.length === 0 ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}</div>;
+}
+function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
+
+function PrestationsPage({ canWrite = false, canFinanceWrite = false }) {
+	const [data, setData] = useState(null);
+	const [selected, setSelected] = useState(null);
+	const [vehicles, setVehicles] = useState([]);
+	const [error, setError] = useState('');
+	const [busy, setBusy] = useState(false);
+	const [showForm, setShowForm] = useState(false);
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
+	const load = useCallback(async () => {
+		try {
+			const proformas = await api.listProformas({ pageSize: 100 });
+			setData(proformas);
+			try {
+				const fleet = await api.listFleet();
+				setVehicles(fleet.vehicles || []);
+			} catch {
+				setVehicles([]);
+			}
+			if (selected) {
+				const refreshed = await api.getProforma(selected.publicId);
+				setSelected(refreshed);
+			}
+			setError('');
+		} catch (err) { setError(err.message); }
+	}, [selected?.publicId]);
+	useEffect(() => { load(); }, [load]);
+	const openProforma = async (item) => {
+		try { setSelected(await api.getProforma(item.publicId)); setError(''); }
+		catch (err) { setError(err.message); }
+	};
+	const addLine = async (event) => {
+		event.preventDefault();
+		const formElement = event.currentTarget;
+		const form = new FormData(event.currentTarget);
+			const priceRaw = String(form.get('unitPriceTtcMad') || '').trim().replace(',', '.');
+			const vatRaw = String(form.get('vatRate') || '').trim().replace(',', '.');
+			if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(priceRaw) || !/^(?:\d+)(?:\.\d{1,2})?$/.test(vatRaw)) { setError('Saisissez un prix TTC et une TVA valides.'); return; }
+			const priceTtc = Number(priceRaw);
+			const vatRate = Number(vatRaw);
+			if (!Number.isFinite(priceTtc) || priceTtc < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) { setError('Le prix TTC doit être positif et la TVA comprise entre 0 et 100 %.'); return; }
+			const unitPriceHtMad = (priceTtc / (1 + vatRate / 100)).toFixed(2);
+		setBusy(true);
+		setError('');
+		try {
+			const updated = await api.addProformaLine(selected.publicId, {
+				description: form.get('description'), serviceDate: form.get('serviceDate'), vehiclePublicId: form.get('vehiclePublicId') || null,
+				quantity: form.get('quantity'), unitPriceHtMad, vatRate, directCostMad: form.get('directCostMad') || '0', prestationStatus: 'planned'
+			});
+			setSelected(updated);
+			setData((current) => ({ ...current, proformas: current.proformas.map((item) => item.publicId === updated.publicId ? { ...item, ...updated } : item) }));
+			setShowForm(false);
+			formElement.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const markPerformed = async () => {
+		setBusy(true);
+		setError('');
+		try {
+			const updated = await api.markProformaPerformed(selected.publicId);
+			setSelected(updated);
+			setData((current) => ({ ...current, proformas: current.proformas.map((item) => item.publicId === updated.publicId ? { ...item, ...updated } : item) }));
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const createInvoice = async () => {
+		setBusy(true);
+		setError('');
+		try { const invoice = await api.convertProformaToInvoice(selected.publicId); setSelected(null); setError(`Facture créée : ${invoice.invoiceReference}`); await load(); }
+		catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Prestations</h2><p className="adm-muted adm-small">Ajouter des prestations à une proforma, puis marquer leur réalisation avant facturation.</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		{error ? <p className="adm-alert adm-alert-error" role="status">{error}</p> : null}
+		{data ? <div className="adm-card adm-table-scroll"><SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}><span className="adm-muted adm-small">Suppression désactivée : les prestations restent liées aux proformas et factures.</span></SelectionToolbar><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.proformas.length > 0 && data.proformas.every((item) => selectedIds.has(item.publicId))} onChange={() => setSelectedIds((current) => { const ids = data.proformas.map((item) => item.publicId); const all = ids.every((id) => current.has(id)); const next = new Set(current); ids.forEach((id) => all ? next.delete(id) : next.add(id)); return next; })} label="Sélectionner toutes les prestations" /></th><th>Proforma</th><th>Client</th><th>État</th><th>Prestations</th><th>Total TTC</th><th>Action</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>{data.proformas.map((item) => <tr key={item.publicId}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(item.publicId)} onChange={() => setSelectedIds((current) => { const next = new Set(current); if (next.has(item.publicId)) next.delete(item.publicId); else next.add(item.publicId); return next; })} label={`Sélectionner ${item.proformaNumber || item.publicId}`} /></td><td>{item.proformaNumber || 'Brouillon'}</td><td>{item.customerName}</td><td>{item.status === 'accepted' ? 'Réalisée' : item.status}</td><td>{item.lines?.length ?? 'Ouvrir pour voir'}</td><td>{formatMad(item.totalMad)}</td><td><button className="adm-btn adm-btn-small" type="button" onClick={() => openProforma(item)}>Gérer</button></td><td className="adm-actions-col"><RowActions onEdit={() => openProforma(item)} onDelete={() => {}} canDelete={false} disabledReason="Les prestations ne sont pas supprimables pour préserver la chaîne commerciale" /></td></tr>)}</tbody></table>{!data.proformas.length ? <p className="adm-muted adm-pad">Aucune proforma.</p> : null}</div> : null}
+		{selected ? <section className="adm-card"><header className="adm-toolbar"><div><h3>{selected.proformaNumber || 'Proforma brouillon'} · {selected.customerName}</h3><p className="adm-muted adm-small">Total TTC : {formatMad(selected.totalMad)}</p></div><button className="adm-btn adm-btn-small" type="button" onClick={() => setSelected(null)}>Fermer</button></header>
+			<div className="adm-table-scroll"><table className="adm-table"><thead><tr><th>Date</th><th>Proforma</th><th>Client</th><th>Désignation / service</th><th>Véhicule</th><th>Quantité</th><th>Prix unitaire TTC</th><th>Montant TTC</th><th>Coût direct</th><th>Marge</th><th>Statut</th></tr></thead><tbody>{(selected.lines || []).map((line) => <tr key={line.publicId}><td>{line.serviceDate || '—'}</td><td>{selected.proformaNumber || 'Brouillon'}</td><td>{selected.customerName}</td><td>{line.description}</td><td>{line.vehicleLabelSnapshot || '—'}</td><td>{line.quantity}</td><td>{formatMad(Number(line.unitPriceHtMad) * (1 + Number(line.vatRate) / 100))}</td><td>{formatMad(line.lineTotalMad)}</td><td>{formatMad(line.directCostMad)}</td><td>{formatMad(line.marginMad)}</td><td>{line.prestationStatus === 'completed' ? 'Réalisée' : line.prestationStatus === 'cancelled' ? 'Annulée' : line.prestationStatus === 'confirmed' ? 'Confirmée' : 'À réaliser'}</td></tr>)}</tbody></table></div>
+			{canWrite && ['draft', 'issued'].includes(selected.status) ? <button className="adm-btn adm-btn-small" type="button" onClick={() => setShowForm((open) => !open)}>{showForm ? 'Fermer' : 'Ajouter une prestation'}</button> : null}
+			{showForm ? <form className="adm-form-grid" onSubmit={addLine}><label className="adm-label">Date<input className="adm-input" name="serviceDate" type="date" required /></label><label className="adm-label">Désignation / service<input className="adm-input" name="description" required maxLength="500" /></label><label className="adm-label">Véhicule<select className="adm-input" name="vehiclePublicId"><option value="">Aucun</option>{vehicles.map((vehicle) => <option key={vehicle.publicId} value={vehicle.publicId}>{vehicle.make} · {vehicle.registration}</option>)}</select></label><label className="adm-label">Quantité (jours, trajets)<input className="adm-input" name="quantity" inputMode="decimal" defaultValue="1" required /></label><label className="adm-label">Prix unitaire TTC (MAD)<input className="adm-input" name="unitPriceTtcMad" inputMode="decimal" required /></label><label className="adm-label">TVA (%)<input className="adm-input" name="vatRate" inputMode="decimal" defaultValue="10" required /></label><label className="adm-label">Coûts directs (interne, MAD)<input className="adm-input" name="directCostMad" inputMode="decimal" defaultValue="0" /></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Ajouter à la proforma'}</button></form> : null}
+			{canWrite && selected.status === 'issued' ? <button className="adm-btn adm-btn-primary" type="button" onClick={markPerformed} disabled={busy}>Prestation réalisée</button> : null}
+			{canFinanceWrite && selected.status === 'accepted' ? <button className="adm-btn adm-btn-primary" type="button" onClick={createInvoice} disabled={busy}>Générer la facture</button> : null}
+		</section> : null}
+	</div>;
+}
+function BillingPage({ canWrite = false }) {
+	const [rules, setRules] = useState(null);
+	const [sequences, setSequences] = useState([]);
+	const [invoices, setInvoices] = useState(null);
+	const [error, setError] = useState('');
+	const [busy, setBusy] = useState(false);
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
+	const load = useCallback(async () => {
+		try {
+			const [ruleData, sequenceData, invoiceData] = await Promise.all([api.listTaxRules(), api.listInvoiceSequences(), api.listInvoices()]);
+			setRules(ruleData);
+			setSequences(sequenceData.sequences || []);
+			setInvoices(invoiceData);
+			setError('');
+		} catch (err) { setError(err.message); }
+	}, []);
+	useEffect(() => { load(); }, [load]);
+	const parseLegalFields = (value) => Object.fromEntries(String(value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+		const separator = line.indexOf(':');
+		return separator > 0 ? [line.slice(0, separator).trim(), line.slice(separator + 1).trim()] : [line, line];
+	}));
+	const submitRule = async (event) => {
+		event.preventDefault();
+		const formElement = event.currentTarget;
+		setBusy(true);
+		setError('');
+		try {
+			const form = new FormData(event.currentTarget);
+			await api.createTaxRule({ versionLabel: form.get('versionLabel'), effectiveOn: form.get('effectiveOn'), vatRates: form.get('vatRates'), exemptCases: form.get('exemptCases'), zeroRatedCases: form.get('zeroRatedCases'), legalFields: parseLegalFields(form.get('legalFields')), roundingMode: form.get('roundingMode'), invoiceWording: form.get('invoiceWording'), refundPolicy: form.get('refundPolicy') });
+			await load();
+			formElement.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const initializeSequence = async (event) => {
+		event.preventDefault();
+		const formElement = event.currentTarget;
+		setBusy(true);
+		setError('');
+		try {
+			const form = new FormData(event.currentTarget);
+			await api.initializeInvoiceSequence({ year: form.get('year'), lastNumber: form.get('lastNumber') });
+			await load();
+			formElement.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const recordPayment = async (invoice, event) => {
+		event.preventDefault();
+		const formElement = event.currentTarget;
+		setBusy(true);
+		setError('');
+		try {
+			const form = new FormData(event.currentTarget);
+			await api.addPayment(invoice.publicId, { entryType: form.get('entryType'), amountMad: form.get('amountMad'), paidOn: form.get('paidOn'), paymentMethod: form.get('paymentMethod'), reference: form.get('reference') || null, note: form.get('note') || null });
+			await load();
+			formElement.reset();
+		} catch (err) { setError(err.message); }
+		finally { setBusy(false); }
+	};
+	const toggleInvoice = (publicId) => setSelectedIds((current) => { const next = new Set(current); if (next.has(publicId)) next.delete(publicId); else next.add(publicId); return next; });
+		const toggleAllInvoices = () => setSelectedIds((current) => { const ids = invoices?.invoices?.map((invoice) => invoice.publicId) || []; const all = ids.length > 0 && ids.every((id) => current.has(id)); const next = new Set(current); ids.forEach((id) => all ? next.delete(id) : next.add(id)); return next; });
+		const active = rules?.taxRules?.find((rule) => rule.isActive) || null;
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Facturation</h2><p className="adm-muted adm-small">Règles comptables manuelles, séquences, factures et paiements</p></div><button className="adm-btn" type="button" onClick={load}>Actualiser</button></header>
+		{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}
+		<section className="adm-card"><h3>Règle fiscale active</h3><p className="adm-muted">Saisissez uniquement les valeurs confirmées par le comptable. Aucune valeur par défaut ne sera considérée comme validée.</p>{active ? <dl className="adm-lead-meta"><dt>Version</dt><dd>{active.versionLabel} · effective le {active.effectiveOn}</dd><dt>Taux TVA</dt><dd>{active.vatRates.join(', ')} %</dd><dt>Arrondi</dt><dd>{active.roundingMode}</dd><dt>Remboursement</dt><dd>{active.refundPolicy}</dd></dl> : <p className="adm-alert adm-alert-warning">Aucune règle fiscale active. L’émission de factures reste bloquée.</p>}</section>
+		{canWrite ? <form className="adm-card adm-form-grid" onSubmit={submitRule}><h3>Nouvelle version fiscale</h3><label className="adm-label">Libellé de version<input className="adm-input" name="versionLabel" required maxLength="80" placeholder="Ex. validation comptable 2026" /></label><label className="adm-label">Date d’effet<input className="adm-input" name="effectiveOn" type="date" required /></label><label className="adm-label">Taux TVA (%)<input className="adm-input" name="vatRates" required placeholder="Ex. 0, 5.5, 20" /></label><label className="adm-label">Cas exonérés<textarea className="adm-input" name="exemptCases" required rows="3" /></label><label className="adm-label">Cas à taux zéro<textarea className="adm-input" name="zeroRatedCases" required rows="3" /></label><label className="adm-label">Champs légaux (un par ligne, libellé: valeur)<textarea className="adm-input" name="legalFields" required rows="4" placeholder="ICE: ..." /></label><label className="adm-label">Règle d’arrondi<select className="adm-input" name="roundingMode" defaultValue=""><option value="" disabled>Choisir selon le comptable</option><option value="half_up">Demi-cent supérieur</option><option value="half_even">Demi-cent pair</option><option value="down">Troncature</option></select></label><label className="adm-label">Texte obligatoire<textarea className="adm-input" name="invoiceWording" required rows="3" /></label><label className="adm-label">Remboursements<select className="adm-input" name="refundPolicy" defaultValue=""><option value="" disabled>Choisir selon le comptable</option><option value="credit_note_required">Avoir obligatoire</option><option value="refund_record_only">Enregistrement de remboursement</option><option value="accountant_review">Validation comptable</option></select></label><button className="adm-btn adm-btn-primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Activer cette version'}</button></form> : null}
+		{canWrite ? <form className="adm-card adm-form-grid" onSubmit={initializeSequence}><h3>Initialiser une séquence de factures</h3><p className="adm-muted">Cette action est irréversible pour l’année choisie. Vérifiez le dernier numéro avant de saisir 71 pour 2026.</p><label className="adm-label">Année<input className="adm-input" name="year" type="number" min="2000" max="2200" required /></label><label className="adm-label">Dernier numéro confirmé<input className="adm-input" name="lastNumber" type="number" min="0" required /></label><button className="adm-btn adm-btn-primary" disabled={busy}>Initialiser</button></form> : null}
+		{sequences.length ? <section className="adm-card"><h3>Séquences initialisées</h3><ul className="adm-maintenance-list">{sequences.map((sequence) => <li key={sequence.year}>{sequence.year} · dernier numéro {sequence.lastNumber}</li>)}</ul></section> : null}
+		<section className="adm-card adm-table-scroll"><h3>Factures</h3>{invoices?.invoices?.length ? <><SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}><span className="adm-muted adm-small">Suppression désactivée : les factures et mouvements comptables sont conservés.</span></SelectionToolbar><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={invoices.invoices.length > 0 && invoices.invoices.every((invoice) => selectedIds.has(invoice.publicId))} onChange={toggleAllInvoices} label="Sélectionner toutes les factures" /></th><th>Référence</th><th>Client</th><th>Total</th><th>Payé</th><th>Remboursé</th><th>Solde</th><th>Ajouter un mouvement</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>{invoices.invoices.map((invoice) => <tr key={invoice.publicId}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(invoice.publicId)} onChange={() => toggleInvoice(invoice.publicId)} label={`Sélectionner ${invoice.invoiceReference}`} /></td><td>{invoice.invoiceReference}</td><td>{invoice.customerName}</td><td>{invoice.totalMad} MAD</td><td>{invoice.totalPaidMad} MAD</td><td>{invoice.totalRefundedMad} MAD</td><td>{invoice.balanceMad} MAD</td><td>{canWrite ? <form className="adm-inline-form" onSubmit={(event) => recordPayment(invoice, event)}><select className="adm-input" name="entryType" defaultValue="payment" aria-label={`Type de mouvement ${invoice.invoiceReference}`}><option value="payment">Versement</option><option value="refund">Remboursement</option></select><input className="adm-input" name="amountMad" inputMode="decimal" placeholder="Montant MAD" required aria-label={`Montant ${invoice.invoiceReference}`} /><input className="adm-input" name="paidOn" type="date" required aria-label={`Date ${invoice.invoiceReference}`} /><input className="adm-input" name="paymentMethod" placeholder="Méthode" required aria-label={`Méthode ${invoice.invoiceReference}`} /><button className="adm-btn adm-btn-small" disabled={busy}>Enregistrer</button></form> : 'Lecture seule'}</td><td className="adm-actions-col"><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="Les factures sont conservées pour la traçabilité comptable" /></td></tr>)}</tbody></table></> : <p className="adm-muted adm-pad">Aucune facture enregistrée.</p>}</section>
+	</div>;
+}
+
+function CustomersPage({ notify, initialPublicId = '', canWrite = false }) {
+	const [data, setData] = useState(null);
+	const [selected, setSelected] = useState(null);
+	const [search, setSearch] = useState('');
+	const [error, setError] = useState('');
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
+	const load = useCallback(async () => {
+		try { setData(await api.listCustomers({ search, pageSize: 25 })); setError(''); }
+		catch (err) { setError(err.message); }
+	}, [search]);
+	useEffect(() => { load(); }, [load]);
+	useEffect(() => {
+		if (initialPublicId) api.getCustomer(initialPublicId).then(setSelected).catch((err) => setError(err.message));
+	}, [initialPublicId]);
+	const open = async (customer) => {
+		try { setSelected(await api.getCustomer(customer.publicId)); }
+		catch (err) { setError(err.message); }
+	};
+	const toggleCustomer = (publicId) => setSelectedIds((current) => { const next = new Set(current); if (next.has(publicId)) next.delete(publicId); else next.add(publicId); return next; });
+	const toggleAllCustomers = () => setSelectedIds((current) => { const ids = data?.customers?.map((customer) => customer.publicId) || []; const all = ids.length > 0 && ids.every((id) => current.has(id)); const next = new Set(current); ids.forEach((id) => all ? next.delete(id) : next.add(id)); return next; });
+	return <div className="adm-page">
+		<header className="adm-toolbar"><div><h2>Clients</h2><p className="adm-muted adm-small">CRM profiles and inquiry history</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>
+			{canWrite ? <form className="adm-card adm-form-grid" onSubmit={async (event) => { event.preventDefault();
+		const formElement = event.currentTarget; const form = new FormData(event.currentTarget); const body = Object.fromEntries(form.entries()); try { const customer = selected ? await api.updateCustomer(selected.customer.publicId, body) : await api.createCustomer(body); setSelected({ customer, leads: selected?.leads || [] }); formElement.reset(); await load(); } catch (err) { setError(err.message); } }}><h3>{selected ? 'Modifier le client' : 'Créer un client'}</h3><label className="adm-label">Nom<input className="adm-input" name="fullName" required defaultValue={selected?.customer.fullName || ''} maxLength="160" /></label><label className="adm-label">E-mail<input className="adm-input" name="email" type="email" defaultValue={selected?.customer.email || ''} /></label><label className="adm-label">Téléphone<input className="adm-input" name="phone" defaultValue={selected?.customer.phone || ''} /></label><label className="adm-label">Ville<input className="adm-input" name="city" defaultValue={selected?.customer.city || ''} /></label><label className="adm-label">Adresse<input className="adm-input" name="address" defaultValue={selected?.customer.address || ''} /></label><label className="adm-label">ICE<input className="adm-input" name="ice" defaultValue={selected?.customer.ice || ''} maxLength="40" /></label><button className="adm-btn adm-btn-primary">{selected ? 'Enregistrer le client' : 'Créer le client'}</button></form> : null}
+		<div className="adm-lead-filters"><input className="adm-input" type="search" placeholder="Search name, email, phone, ICE…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+		{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}
+		{data ? <div className="adm-card adm-table-scroll"><SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}><span className="adm-muted adm-small">Les clients restent conservés pour préserver l’historique commercial.</span></SelectionToolbar><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.customers.length > 0 && data.customers.every((customer) => selectedIds.has(customer.publicId))} onChange={toggleAllCustomers} label="Sélectionner tous les clients" /></th><th>Name</th><th>Contact</th><th>City</th><th>ICE</th><th>Updated</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>{data.customers.map((customer) => <tr key={customer.publicId} onClick={() => open(customer)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(customer.publicId)} onChange={() => toggleCustomer(customer.publicId)} label={`Sélectionner ${customer.fullName}`} /></td><td><strong>{customer.fullName}</strong></td><td>{customer.email || customer.phone || '—'}</td><td>{customer.city || '—'}</td><td>{customer.ice || '—'}</td><td>{formatDate(customer.updatedAt)}</td><td className="adm-actions-col"><RowActions onEdit={() => open(customer)} onDelete={() => {}} canDelete={false} disabledReason="Les clients ne sont pas supprimables pour préserver les factures et demandes liées" /></td></tr>)}</tbody></table>{data.customers.length === 0 ? <p className="adm-muted adm-pad">No customers match this search.</p> : null}</div> : <p className="adm-muted adm-pad">Loading customers…</p>}
+		{selected ? <aside className="adm-card adm-lead-detail"><div className="adm-lead-detail-head"><div><h3>{selected.customer.fullName}</h3><span className="adm-muted adm-small">{selected.customer.publicId}</span></div><button className="adm-btn adm-btn-small" onClick={() => setSelected(null)}>Close</button></div><dl className="adm-lead-meta"><dt>Email</dt><dd>{selected.customer.email || '—'}</dd><dt>Phone</dt><dd>{selected.customer.phone || '—'}</dd><dt>City</dt><dd>{selected.customer.city || '—'}</dd><dt>ICE</dt><dd>{selected.customer.ice || '—'}</dd><dt>Notes</dt><dd>{selected.customer.notes || '—'}</dd></dl><h4>Lead history</h4>{selected.leads.length ? <div className="adm-lead-events">{selected.leads.map((lead) => <div key={lead.publicId}><strong>{lead.source} · {lead.status}</strong><small>{formatDate(lead.createdAt)} · {lead.requestedDates || 'No dates'}</small></div>)}</div> : <p className="adm-muted">No lead history.</p>}</aside> : null}
+	</div>;
+}
+
+function AuditPage() {
+	const [data, setData] = useState(null);
+	const [error, setError] = useState('');
+	const load = useCallback(async () => { try { setData(await api.listAudit({ page: 1, pageSize: 50 })); setError(''); } catch (err) { setError(err.message); } }, []);
+	useEffect(() => { load(); }, [load]);
+	return <div className="adm-page"><header className="adm-toolbar"><div><h2>Journal</h2><p className="adm-muted adm-small">Operational changes recorded by the platform</p></div><button className="adm-btn" type="button" onClick={load}>Refresh</button></header>{error ? <p className="adm-alert adm-alert-error">{error}</p> : null}{data ? <div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label="Sélection du journal indisponible" disabled /></th><th>When</th><th>Actor</th><th>Action</th><th>Entity</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>{data.events.map((event) => <tr key={event.id}><td className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label={`Sélectionner l’événement ${event.action}`} disabled /></td><td>{formatDate(event.createdAt)}</td><td>{event.actorUsername || 'system'}</td><td>{event.action}</td><td>{event.entityType}{event.entityId ? ` · ${event.entityId}` : ''}</td><td className="adm-actions-col"><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="Le journal est immuable pour préserver la traçabilité" /></td></tr>)}</tbody></table>{data.events.length === 0 ? <p className="adm-muted adm-pad">No audit events yet.</p> : null}</div> : <p className="adm-muted adm-pad">Loading audit history…</p>}</div>;
 }
 
 // ---------------------------------------------------------------------------
@@ -87,6 +512,8 @@ function ContentPage({ contentKey, routes, onSaved, setDirty, notify }) {
 	const [mode, setMode] = useState('form');
 	const [jsonText, setJsonText] = useState('');
 	const [jsonError, setJsonError] = useState('');
+	const [counterpartDraft, setCounterpartDraft] = useState(null);
+	const [translationStatus, setTranslationStatus] = useState(null);
 	const [filter, setFilter] = useState('');
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState(null);
@@ -107,6 +534,31 @@ function ContentPage({ contentKey, routes, onSaved, setDirty, notify }) {
 	useEffect(() => {
 		load();
 	}, [load]);
+
+	useEffect(() => {
+		if (!/^blog\.(?:en|fr)$/.test(contentKey)) {
+			setCounterpartDraft(null);
+			setTranslationStatus(null);
+			return undefined;
+		}
+		const counterpartKey = contentKey === 'blog.en' ? 'blog.fr' : 'blog.en';
+		let active = true;
+		api
+			.getContent(counterpartKey)
+			.then((data) => {
+				if (active) setCounterpartDraft(data.value);
+			})
+			.catch(() => {
+				if (active) setCounterpartDraft(null);
+			});
+		return () => {
+			active = false;
+		};
+	}, [contentKey]);
+
+	useEffect(() => {
+		setTranslationStatus(blogTranslationStatus(draft, counterpartDraft));
+	}, [draft, counterpartDraft]);
 
 	const dirty = draft !== null && JSON.stringify(draft) !== original;
 	useEffect(() => {
@@ -241,6 +693,17 @@ function ContentPage({ contentKey, routes, onSaved, setDirty, notify }) {
 
 			{item.help ? <p className="adm-help">{item.help}</p> : null}
 
+			{translationStatus ? (
+				<div className={`adm-alert ${translationStatus.missingInCounterpart.length || translationStatus.missingInCurrent.length ? 'adm-alert-warning' : 'adm-alert-success'}`}>
+					<strong>Translation pairing:</strong>{' '}
+					{translationStatus.missingInCounterpart.length || translationStatus.missingInCurrent.length
+						? `${translationStatus.missingInCounterpart.length} article(s) in this language are not in the other language, and ${translationStatus.missingInCurrent.length} article(s) exist only in the other language.`
+						: `All ${translationStatus.currentCount} article IDs are paired in both languages.`}
+					{translationStatus.missingInCounterpart.length ? <span> Missing there: {translationStatus.missingInCounterpart.join(', ')}.</span> : null}
+					{translationStatus.missingInCurrent.length ? <span> Missing here: {translationStatus.missingInCurrent.join(', ')}.</span> : null}
+				</div>
+			) : null}
+
 			{saveError ? (
 				<div className="adm-alert adm-alert-error">
 					<strong>{saveError.message}</strong>
@@ -285,7 +748,7 @@ function EditorFilter({ filter, hints = null, children }) {
 }
 
 // ---------------------------------------------------------------------------
-// Media library
+// Médiathèque
 // ---------------------------------------------------------------------------
 
 function MediaPage({ notify }) {
@@ -341,7 +804,7 @@ function MediaPage({ notify }) {
 		<div className="adm-page">
 			<header className="adm-toolbar">
 				<div>
-					<h2>Media library</h2>
+					<h2>Médiathèque</h2>
 					<p className="adm-muted adm-small">Upload photos here, then pick them from any image field (JPEG, PNG, WebP, AVIF or GIF, max 10 MB). Prefer WebP under 300 KB for fast pages.</p>
 				</div>
 				<div className="adm-row">
@@ -437,7 +900,7 @@ function BackupsPage({ notify, onChanged }) {
 		<div className="adm-page">
 			<header className="adm-toolbar">
 				<div>
-					<h2>Backups & transfer</h2>
+					<h2>Sauvegardes</h2>
 					<p className="adm-muted adm-small">A backup is created automatically before every change (the last 30 are kept).</p>
 				</div>
 				<div className="adm-row">
@@ -468,16 +931,16 @@ function BackupsPage({ notify, onChanged }) {
 				<table className="adm-table">
 					<thead>
 						<tr>
-							<th>Backup</th>
+							<th className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label="Sélection des sauvegardes indisponible" disabled /></th><th>Backup</th>
 							<th>Date</th>
 							<th>Size</th>
-							<th />
+							<th>Restore</th><th className="adm-actions-col">Actions</th>
 						</tr>
 					</thead>
 					<tbody>
 						{backups.map((backup) => (
 							<tr key={backup.name}>
-								<td className="adm-mono">{backup.name}</td>
+								<td className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label={`Sélectionner la sauvegarde ${backup.name}`} disabled /></td><td className="adm-mono">{backup.name}</td>
 								<td>{formatDate(backup.createdAt)}</td>
 								<td>{formatSize(backup.size)}</td>
 								<td>
@@ -485,6 +948,7 @@ function BackupsPage({ notify, onChanged }) {
 										Restore
 									</button>
 								</td>
+								<td className="adm-actions-col"><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="Les sauvegardes sont gérées par la politique de rétention" /></td>
 							</tr>
 						))}
 					</tbody>
@@ -495,7 +959,7 @@ function BackupsPage({ notify, onChanged }) {
 }
 
 // ---------------------------------------------------------------------------
-// Dashboard
+// Aujourd’hui
 // ---------------------------------------------------------------------------
 
 function Dashboard({ sections, onOpen }) {
@@ -506,7 +970,7 @@ function Dashboard({ sections, onOpen }) {
 		<div className="adm-page">
 			<header className="adm-toolbar">
 				<div>
-					<h2>Dashboard</h2>
+					<h2>Aujourd’hui</h2>
 					<p className="adm-muted adm-small">Pick any section on the left to edit it. Every save is checked against all pages of the site in both languages before it goes live.</p>
 				</div>
 				<a className="adm-btn adm-btn-ghost" href="/en" target="_blank" rel="noreferrer">
@@ -537,24 +1001,23 @@ function Dashboard({ sections, onOpen }) {
 			</div>
 
 			<h3 className="adm-section-title">Recently edited</h3>
-			{edited.length === 0 ? (
-				<p className="adm-muted">Nothing has been edited yet - the website shows its original content.</p>
-			) : (
-				<table className="adm-table">
-					<tbody>
-						{edited.map((entry) => (
-							<tr key={entry.key}>
-								<td>
-									<button type="button" className="adm-link" onClick={() => onOpen(entry.key)}>
-										{entry.label} {entry.lang ? `(${entry.lang.toUpperCase()})` : ''}
-									</button>
-								</td>
-								<td>{formatDate(entry.updatedAt)}</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			)}
+		{edited.length === 0 ? (
+			<p className="adm-muted">Nothing has been edited yet - the website shows its original content.</p>
+		) : (
+			<table className="adm-table">
+				<thead><tr><th className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label="Sélection du contenu indisponible" disabled /></th><th>Page</th><th>Updated</th><th className="adm-actions-col">Actions</th></tr></thead>
+				<tbody>
+					{edited.map((entry) => (
+						<tr key={entry.key}>
+							<td className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label={'Sélectionner ' + entry.label} disabled /></td>
+							<td><button type="button" className="adm-link" onClick={() => onOpen(entry.key)}>{entry.label} {entry.lang ? '(' + entry.lang.toUpperCase() + ')' : ''}</button></td>
+							<td>{formatDate(entry.updatedAt)}</td>
+							<td className="adm-actions-col"><RowActions onEdit={() => onOpen(entry.key)} onDelete={() => {}} canDelete={false} disabledReason="Le contenu est géré depuis son éditeur et ses sauvegardes" /></td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		)}
 		</div>
 	);
 }
@@ -645,11 +1108,15 @@ export function AdminApp() {
 	useEffect(() => {
 		api
 			.session()
-			.then((data) => setSession({ authenticated: data.authenticated, user: data.user }))
+			.then((data) => setSession({ authenticated: data.authenticated, user: data.user, role: data.role, permissions: data.permissions || [] }))
 			.catch((err) => setSession({ authenticated: false, disabled: err.status === 503 ? err.message : '' }));
 	}, []);
 
 	const loadIndex = useCallback(() => {
+		if (!permissionAllowed(session, 'admin.tools')) {
+			setIndex({ keys: [], images: {}, languages: [], routes: {} });
+			return;
+		}
 		api
 			.listContent()
 			.then(setIndex)
@@ -657,7 +1124,7 @@ export function AdminApp() {
 				if (err.status === 401) setSession({ authenticated: false });
 				else notify(err.message);
 			});
-	}, [notify]);
+	}, [notify, session.permissions]);
 
 	useEffect(() => {
 		if (session.authenticated) loadIndex();
@@ -701,7 +1168,7 @@ export function AdminApp() {
 
 	if (session.checking) return <p className="adm-muted adm-pad">Loading...</p>;
 	if (!session.authenticated) {
-		return <LoginScreen disabledMessage={session.disabled} onLoggedIn={(data) => setSession({ authenticated: true, user: data.user })} />;
+		return <LoginScreen disabledMessage={session.disabled} onLoggedIn={(data) => setSession({ authenticated: true, user: data.user, role: data.role, permissions: data.permissions || [] })} />;
 	}
 
 	return (
@@ -712,61 +1179,78 @@ export function AdminApp() {
 						Yassine <span>Travel</span>
 						<small>Admin</small>
 					</div>
-					<nav>
-						<button type="button" className={view.type === 'dashboard' ? 'is-active' : ''} onClick={() => navigate({ type: 'dashboard' })}>
-							Dashboard
-						</button>
-						{sections.map((section) => (
-							<div className="adm-nav-section" key={section.id}>
-								<h4>{section.title}</h4>
-								{section.items.map((item) => (
-									<div className="adm-nav-item" key={item.key}>
-										<span className="adm-nav-label">{item.label}</span>
-										<span className="adm-row">
-											{item.variants.map((variant) => (
-												<button
-													type="button"
-													key={variant.key}
-													title={variant.key}
-													className={`adm-chip${view.key === variant.key ? ' is-active' : ''}${variant.overridden ? ' is-edited' : ''}`}
-													onClick={() => navigate({ type: 'content', key: variant.key })}
-												>
-													{variant.lang ? variant.lang.toUpperCase() : 'Edit'}
-												</button>
-											))}
-										</span>
+						<nav>
+							<div className="adm-nav-section">
+								<h4>Activité</h4>
+								<button type="button" className={view.type === 'dashboard' ? 'is-active' : ''} onClick={() => navigate({ type: 'dashboard' })}>Aujourd’hui</button>
+								{permissionAllowed(session, 'leads.read') ? <button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>Demandes</button> : null}
+								{permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>Clients</button> : null}
+								{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'proformas' ? 'is-active' : ''} onClick={() => navigate({ type: 'proformas' })}>Proformas</button> : null}
+								{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'prestations' ? 'is-active' : ''} onClick={() => navigate({ type: 'prestations' })}>Prestations</button> : null}
+								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Factures et comptabilité</button> : null}
+							</div>
+							<div className="adm-nav-section">
+								<h4>Référentiel</h4>
+								{sections.map((section) => (
+									<div className="adm-nav-item" key={section.id}>
+										<span className="adm-nav-label">{section.title}</span>
+										<span className="adm-row">{section.items.flatMap((item) => item.variants).map((variant) => (
+											<button type="button" key={variant.key} title={variant.key} className={`adm-chip${view.key === variant.key ? ' is-active' : ''}${variant.overridden ? ' is-edited' : ''}`} onClick={() => navigate({ type: 'content', key: variant.key })}>{variant.lang ? variant.lang.toUpperCase() : 'Edit'}</button>
+										))}</span>
 									</div>
 								))}
+								{permissionAllowed(session, 'fleet.read') ? <button type="button" className={view.type === 'fleet' ? 'is-active' : ''} onClick={() => navigate({ type: 'fleet' })}>Véhicules et entretien</button> : null}
+								{permissionAllowed(session, 'admin.tools') ? <button type="button" className={view.type === 'content' ? 'is-active' : ''} onClick={() => sections[0]?.items[0]?.variants[0] && navigate({ type: 'content', key: sections[0].items[0].variants[0].key })}>Contenu du site</button> : null}
+								{permissionAllowed(session, 'admin.tools') ? <button type="button" className="adm-nav-unavailable" disabled title="Aucun écran Paramètres autonome n’est disponible">Paramètres · non disponible</button> : null}
 							</div>
-						))}
-						<div className="adm-nav-section">
-							<h4>Tools</h4>
-							<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
-								Media library
-							</button>
-							<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>
-								Backups & transfer
-							</button>
-						</div>
-					</nav>
-					<PushToRepo notify={notify} refreshKey={index} />
+							<div className="adm-nav-section">
+								<h4>Outils</h4>
+								{permissionAllowed(session, 'calendar.read') ? <button type="button" className={view.type === 'calendar' ? 'is-active' : ''} onClick={() => navigate({ type: 'calendar' })}>Calendrier</button> : null}
+								{permissionAllowed(session, 'bookings.read') ? <button type="button" className={view.type === 'bookings' ? 'is-active' : ''} onClick={() => navigate({ type: 'bookings' })}>Réservations</button> : null}
+								{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>Journal</button> : null}
+								{permissionAllowed(session, 'admin.tools') ? <>
+									<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>Médiathèque</button>
+									<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>Sauvegardes</button>
+								</> : null}
+							</div>
+						</nav>
+					{permissionAllowed(session, 'admin.tools') ? <PushToRepo notify={notify} refreshKey={index} /> : null}
 					<div className="adm-sidebar-foot">
-						<span className="adm-muted adm-small">Signed in as {session.user}</span>
+						<span className="adm-muted adm-small">Signed in as {session.user} · {session.role || 'staff'}</span>
 						<button type="button" className="adm-btn adm-btn-small adm-btn-ghost" onClick={logout}>
 							Sign out
 						</button>
 					</div>
 				</aside>
 
-				<main className="adm-main">
-					{!index ? <p className="adm-muted adm-pad">Loading...</p> : null}
-					{index && view.type === 'dashboard' ? <Dashboard sections={sections} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
-					{index && view.type === 'content' ? (
-						<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
-					) : null}
-					{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
-					{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
-				</main>
+					<main className="adm-main">
+						{!index && view.type !== 'calendar' && view.type !== 'bookings' ? <p className="adm-muted adm-pad">Loading...</p> : null}
+						{index && view.type === 'dashboard' ? <TodayPage session={session} navigate={navigate} /> : null}
+							{index && view.type === 'content' ? (
+							<ContentPage key={view.key} contentKey={view.key} routes={index.routes} onSaved={loadIndex} setDirty={setDirty} notify={notify} />
+						) : null}
+						{index && view.type === 'leads' ? <LeadsPage notify={notify} initialPublicId={view.publicId || ''} canCreateBooking={permissionAllowed(session, 'bookings.write')} onCreateBooking={(lead) => navigate({ type: 'bookings', initialLead: lead })} /> : null}
+						{(view.type === 'calendar' || view.type === 'bookings') ? <OperationsPage
+							notify={notify}
+							canReadCalendar={permissionAllowed(session, 'calendar.read')}
+							canReadBookings={permissionAllowed(session, 'bookings.read')}
+							canWrite={permissionAllowed(session, 'bookings.write')}
+							canOverride={permissionAllowed(session, 'bookings.override')}
+							initialMode={view.type === 'bookings' ? 'bookings' : 'calendar'}
+							initialLead={view.initialLead || null}
+							initialBookingPublicId={view.publicId || ''}
+						/> : null}
+						{index && view.type === 'customers' ? <CustomersPage notify={notify} initialPublicId={view.publicId || ''} canWrite={permissionAllowed(session, 'customers.write')} /> : null}
+						{index && view.type === 'proformas' ? <ProformasPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} canCreateCustomer={permissionAllowed(session, 'customers.write')} /> : null}
+						{index && view.type === 'prestations' ? <PrestationsPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} /> : null}
+
+												{index && view.type === 'billing' ? <BillingPage canWrite={permissionAllowed(session, 'finance.write')} /> : null}
+
+							{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
+							{index && view.type === 'audit' ? <AuditPage /> : null}
+						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
+						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
+					</main>
 			</div>
 
 			{picker ? (

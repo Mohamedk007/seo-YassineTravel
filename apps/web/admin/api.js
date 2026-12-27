@@ -1,10 +1,12 @@
 // Thin client for the /api/admin endpoints served by admin-server.js.
 
 export class ApiError extends Error {
-	constructor(message, { status, details, url } = {}) {
+	constructor(message, options = {}) {
 		super(message);
+		const { status, details, conflicts, url } = options;
 		this.status = status;
 		this.details = details || [];
+		this.conflicts = conflicts || [];
 		this.url = url || null;
 	}
 }
@@ -32,10 +34,16 @@ async function request(method, url, body, { raw = false } = {}) {
 		throw new ApiError(data?.error || `Request failed (${response.status})`, {
 			status: response.status,
 			details: data?.details,
+			conflicts: data?.conflicts,
 			url: data?.url,
 		});
 	}
 	return data;
+}
+
+function queryString(params) {
+	const search = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
+	return search.toString() ? `?${search}` : '';
 }
 
 export const api = {
@@ -52,7 +60,49 @@ export const api = {
 	listBackups: () => request('GET', '/backups'),
 	restoreBackup: (name) => request('POST', `/backups/${encodeURIComponent(name)}/restore`, {}),
 	importContent: (data) => request('POST', '/import', data),
-	gitStatus: () => request('GET', '/git/status'),
 	gitPush: (message) => request('POST', '/git/push', { message }),
-	exportUrl: '/api/admin/export',
+	gitStatus: () => request('GET', '/git/status'),
+	listDashboard: () => request('GET', '/dashboard'),
+	search: (params = {}) => request('GET', `/search${queryString(params)}`),
+	listFleet: () => request('GET', '/fleet'),
+	updateFleetVehicle: (publicId, body) => request('PATCH', `/fleet/${encodeURIComponent(publicId)}`, body),
+	addFleetMaintenance: (publicId, body) => request('POST', `/fleet/${encodeURIComponent(publicId)}/maintenance`, body),
+	listLeads: (params = {}) => request('GET', `/leads${queryString(params)}`),
+	listNotifications: (params = {}) => request('GET', `/notifications/outbox${queryString(params)}`),
+	getLead: (publicId) => request('GET', `/leads/${encodeURIComponent(publicId)}`),
+	updateLeadStatus: (publicId, status) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/status`, { status }),
+	addLeadNote: (publicId, note) => request('POST', `/leads/${encodeURIComponent(publicId)}/notes`, { note }),
+	assignLead: (publicId, staffUserId) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/assignment`, { staffUserId }),
+	archiveLeads: (publicIds) => request('DELETE', '/leads', { publicIds }),
+	createCustomer: (body) => request('POST', '/customers', body),
+	updateCustomer: (publicId, body) => request('PATCH', `/customers/${encodeURIComponent(publicId)}`, body),
+	listProformas: (params = {}) => request('GET', `/proformas${queryString(params)}`),
+	getProforma: (publicId) => request('GET', `/proformas/${encodeURIComponent(publicId)}`),
+	createProforma: (body) => request('POST', '/proformas', body),
+	addProformaLine: (publicId, body) => request('POST', `/proformas/${encodeURIComponent(publicId)}/lines`, body),
+	markProformaPerformed: (publicId) => request('PATCH', `/proformas/${encodeURIComponent(publicId)}/performed`, {}),
+	validateProforma: (publicId) => request('PATCH', `/proformas/${encodeURIComponent(publicId)}/validate`, {}),
+	updateProformaStatus: (publicId, status) => request('PATCH', `/proformas/${encodeURIComponent(publicId)}/status`, { status }),
+	listTaxRules: () => request('GET', '/tax-rules'),
+	createTaxRule: (body) => request('POST', '/tax-rules', body),
+	listInvoiceSequences: () => request('GET', '/invoice-sequences'),
+	initializeInvoiceSequence: (body) => request('POST', '/invoice-sequences', body),
+	listInvoices: (params = {}) => request('GET', `/invoices${queryString(params)}`),
+	getInvoice: (publicId) => request('GET', `/invoices/${encodeURIComponent(publicId)}`),
+	convertProformaToInvoice: (publicId) => request('POST', `/proformas/${encodeURIComponent(publicId)}/invoice`, {}),
+	listPayments: (publicId) => request('GET', `/invoices/${encodeURIComponent(publicId)}/payments`),
+	addPayment: (publicId, body) => request('POST', `/invoices/${encodeURIComponent(publicId)}/payments`, body),
+	listCustomers: (params = {}) => request('GET', `/customers${queryString(params)}`),
+	getCustomer: (publicId) => request('GET', `/customers/${encodeURIComponent(publicId)}`),
+	listStaff: () => request('GET', '/staff'),
+	listAudit: (params = {}) => request('GET', `/audit${queryString(params)}`),
+	listTourProducts: () => request('GET', '/catalog/tours'),
+	listBookings: (params = {}) => request('GET', `/bookings${queryString(params)}`),
+	getBooking: (publicId) => request('GET', `/bookings/${encodeURIComponent(publicId)}`),
+	createBooking: (body) => request('POST', '/bookings', body),
+	updateBookingStatus: (publicId, status, reason = '', overrideReason = '') => request('PATCH', `/bookings/${encodeURIComponent(publicId)}/status`, { status, reason, overrideReason }),
+	replaceBookingResources: (publicId, resources, overrideReason = '') => request('PUT', `/bookings/${encodeURIComponent(publicId)}/resources`, { resources, overrideReason }),
+	listCalendar: (params = {}) => request('GET', `/calendar${queryString(params)}`),
+	previewOutreach: (body) => request('POST', '/outreach/preview', body),
+	simulateOutreach: (body) => request('POST', '/outreach/simulate', body),
 };

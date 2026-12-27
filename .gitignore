@@ -6,3 +6,6 @@ dist/
 /content/*
 !/content/overrides.json
 !/content/uploads/
+
+# Brain folder is local-only; never commit operating notes or customer data.
+/brain/

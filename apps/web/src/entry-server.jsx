@@ -24,6 +24,7 @@ export {
 	validateContentOverride,
 } from '@/content/registry';
 export { SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE, toAbsoluteUrl };
+export { getTours };
 
 function detailPath(routeKey, lang, slug) {
 	return `${getDetailPrefix(routeKey, lang)}/${slug}`;

@@ -5,6 +5,8 @@ import { fileURLToPath } from "url";
 import { matchRoutes } from "react-router-dom";
 import * as ssr from "./dist/ssr/entry-server.js";
 import { mountAdmin } from "./admin-server.js";
+import { mountPublicLeadRoutes } from "./server/routes/public-leads.js";
+import { checkDatabase, closeDatabase } from "./server/db.js";
 
 const { render, resolveLang, defaultLanguage, getRoutePaths } = ssr;
 
@@ -68,6 +70,15 @@ app.use((req, res, next) => {
 // before static serving so an edited dataset's sitemap replaces the
 // build-time file.
 const admin = mountAdmin(app, { ssr, distDir: dist, rootDir: __dirname });
+mountPublicLeadRoutes(app);
+
+app.get('/healthz', async (req, res) => {
+  const database = await checkDatabase();
+  res.status(database.configured && !database.connected ? 503 : 200).json({
+    ok: database.configured ? database.connected : true,
+    database: database.configured ? (database.connected ? 'connected' : 'unavailable') : 'not-configured',
+  });
+});
 
 // Never let static serving return the SPA shell for a directory-style
 // request before the SSR handler below gets a chance — only real asset
@@ -190,6 +201,18 @@ app.get("/{*any}", (req, res) => {
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Server started on ${PORT}`);
 });
+
+async function shutdown(signal) {
+  console.log(`Received ${signal}; shutting down.`);
+  server.close(async () => {
+    await closeDatabase().catch(() => {});
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
