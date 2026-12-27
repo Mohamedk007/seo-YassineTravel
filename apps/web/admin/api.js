@@ -103,4 +103,6 @@ export const api = {
 	updateBookingStatus: (publicId, status, reason = '', overrideReason = '') => request('PATCH', `/bookings/${encodeURIComponent(publicId)}/status`, { status, reason, overrideReason }),
 	replaceBookingResources: (publicId, resources, overrideReason = '') => request('PUT', `/bookings/${encodeURIComponent(publicId)}/resources`, { resources, overrideReason }),
 	listCalendar: (params = {}) => request('GET', `/calendar${queryString(params)}`),
+	previewOutreach: (body) => request('POST', '/outreach/preview', body),
+	simulateOutreach: (body) => request('POST', '/outreach/simulate', body),
 };

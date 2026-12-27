@@ -36,6 +36,7 @@ import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenanc
 import { createProforma, addProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
 import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
 import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
+import { OutreachValidationError, previewOutreach, simulateOutreach } from "./server/modules/outreach.js";
 
 const SESSION_COOKIE = "yt_admin";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -928,6 +929,41 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       console.error("[admin] operational catalog list failed:", error.message);
       res.status(503).json({ error: "The operational tour catalog is temporarily unavailable." });
+    }
+  });
+
+  const outreachBody = express.json({ limit: "220kb" });
+  api.post("/outreach/preview", requirePermission('outreach.read'), outreachBody, (req, res) => {
+    try {
+      res.json(previewOutreach(req.body));
+    } catch (error) {
+      if (error instanceof OutreachValidationError || error?.code === 'VALIDATION') {
+        return res.status(422).json({ error: error.message, details: error.details || [] });
+      }
+      console.error("[admin] outreach preview failed:", error?.message || error);
+      return res.status(500).json({ error: "La prévisualisation Outreach est temporairement indisponible." });
+    }
+  });
+
+  api.post("/outreach/simulate", requirePermission('outreach.simulate'), outreachBody, async (req, res) => {
+    try {
+      const result = simulateOutreach(req.body, {
+        suppressedEmails: Array.isArray(req.body?.suppressedEmails) ? req.body.suppressedEmails : [],
+      });
+      await audit(req, 'outreach.simulated', 'outreach_simulation', result.simulationId, {
+        totalRows: result.summary.totalRows,
+        validCount: result.summary.validCount,
+        invalidCount: result.summary.invalidCount,
+        duplicateCount: result.summary.duplicateCount,
+        suppressedCount: result.summary.suppressedCount,
+      });
+      return res.json(result);
+    } catch (error) {
+      if (error instanceof OutreachValidationError || error?.code === 'VALIDATION') {
+        return res.status(422).json({ error: error.message, details: error.details || [] });
+      }
+      console.error("[admin] outreach simulation failed:", error?.message || error);
+      return res.status(500).json({ error: "La simulation Outreach est temporairement indisponible." });
     }
   });
 

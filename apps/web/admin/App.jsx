@@ -4,6 +4,7 @@ import { buildNavigation, blogTranslationStatus, findCatalogItem } from './catal
 import { DatasetEditor, EditorContext, ImagePicker } from './editor';
 import { LeadsPage } from './LeadsPage';
 import { OperationsPage } from './OperationsPage';
+import { OutreachPage } from './OutreachPage';
 import { RowActions, SelectionCheckbox, SelectionToolbar } from './RowControls';
 
 function formatDate(value) {
@@ -1181,6 +1182,7 @@ export function AdminApp() {
 								{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'proformas' ? 'is-active' : ''} onClick={() => navigate({ type: 'proformas' })}>Proformas</button> : null}
 								{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'prestations' ? 'is-active' : ''} onClick={() => navigate({ type: 'prestations' })}>Prestations</button> : null}
 								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Factures et comptabilité</button> : null}
+								{permissionAllowed(session, 'outreach.read') ? <button type="button" className={view.type === 'outreach' ? 'is-active' : ''} onClick={() => navigate({ type: 'outreach' })}>Outreach · simulation</button> : null}
 							</div>
 							<div className="adm-nav-section">
 								<h4>Référentiel</h4>
@@ -1238,7 +1240,13 @@ export function AdminApp() {
 						{index && view.type === 'proformas' ? <ProformasPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} canCreateCustomer={permissionAllowed(session, 'customers.write')} /> : null}
 						{index && view.type === 'prestations' ? <PrestationsPage canWrite={permissionAllowed(session, 'quotes.write')} canFinanceWrite={permissionAllowed(session, 'finance.write')} /> : null}
 
-												{index && view.type === 'billing' ? <BillingPage canWrite={permissionAllowed(session, 'finance.write')} /> : null}
+												{index && view.type === 'billing' ? (
+								<BillingPage
+									canWrite={permissionAllowed(session, 'finance.write')}
+								/>
+							) : null}
+
+							{index && view.type === 'outreach' ? <OutreachPage /> : null}
 
 							{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
 							{index && view.type === 'audit' ? <AuditPage /> : null}

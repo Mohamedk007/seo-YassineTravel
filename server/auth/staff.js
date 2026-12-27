@@ -6,8 +6,8 @@ export const ROLES = ['owner', 'admin', 'operations', 'sales', 'accounting'];
 const ROLE_PERMISSIONS = {
   owner: ['*'],
   admin: ['*'],
-  operations: ['leads.read', 'leads.write', 'customers.read', 'customers.write', 'calendar.read', 'calendar.write', 'catalog.read', 'catalog.write', 'bookings.read', 'bookings.write', 'fleet.read', 'fleet.write', 'notifications.read', 'staff.read'],
-  sales: ['leads.read', 'leads.write', 'customers.read', 'customers.write', 'catalog.read', 'bookings.read', 'quotes.read', 'quotes.write', 'staff.read'],
+  operations: ['leads.read', 'leads.write', 'customers.read', 'customers.write', 'calendar.read', 'calendar.write', 'catalog.read', 'catalog.write', 'bookings.read', 'bookings.write', 'fleet.read', 'fleet.write', 'notifications.read', 'staff.read', 'outreach.read', 'outreach.simulate'],
+  sales: ['leads.read', 'leads.write', 'customers.read', 'customers.write', 'catalog.read', 'bookings.read', 'quotes.read', 'quotes.write', 'staff.read', 'outreach.read', 'outreach.simulate'],
   accounting: ['customers.read', 'quotes.read', 'finance.read', 'finance.write', 'reports.read'],
 };
 
