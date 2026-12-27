@@ -79,8 +79,8 @@ async function loadFinance(year) {
              COALESCE(SUM(CASE WHEN p.entry_type = 'refund' THEN p.amount_mad ELSE 0 END), 0.00) AS refundedMad
         FROM invoices i JOIN customers c ON c.id = i.customer_id
         LEFT JOIN payments p ON p.invoice_id = i.id
-       WHERE YEAR(i.issued_at) = ? AND i.status <> 'cancelled'
-       GROUP BY i.id ORDER BY i.issued_at DESC, i.id DESC LIMIT 10`, [year]),
+       WHERE YEAR(i.issued_at) = ? AND i.status NOT IN ('cancelled', 'credited')
+       GROUP BY i.id ORDER BY i.issued_at DESC, i.id DESC`, [year]),
     query(`
       SELECT COUNT(*) AS total,
              COALESCE(SUM(total_mad), 0.00) AS totalMad,
@@ -91,7 +91,7 @@ async function loadFinance(year) {
   let invoicedCents = 0n;
   let collectedCents = 0n;
   let outstandingCents = 0n;
-  const items = invoiceRows.map((row) => {
+  const unpaidItems = invoiceRows.map((row) => {
     const total = moneyCents(row.totalMad);
     const paid = moneyCents(row.paidMad);
     const refunded = moneyCents(row.refundedMad);
@@ -107,12 +107,13 @@ async function loadFinance(year) {
       balanceMad: money(balance),
     };
   }).filter((row) => moneyCents(row.balanceMad) > 0n);
-  return available(items, items.length, {
+  return available(unpaidItems.slice(0, 10), unpaidItems.length, {
     totals: {
       invoicedMad: money(invoicedCents),
       collectedMad: money(collectedCents),
       outstandingMad: money(outstandingCents),
-      unpaidInvoices: items.length,
+      unpaidInvoices: unpaidItems.length,
+      paidInvoices: invoiceRows.filter((row) => moneyCents(row.totalMad) - moneyCents(row.paidMad) + moneyCents(row.refundedMad) <= 0n).length,
       proformasTotal: Number(proformaRows[0]?.total || 0),
       proformasTotalMad: String(proformaRows[0]?.totalMad || '0.00'),
       proformasNeedingInvoice: Number(proformaRows[0]?.needingInvoice || 0),

@@ -1289,7 +1289,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
       console.error("[admin] invoice delete failed:", error.message); res.status(503).json({ error: "Invoice could not be deleted." });
     }
   });
-  api.post("/proformas/:publicId/invoice", requirePermission('quotes.write'), requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
+  api.post("/proformas/:publicId/invoice", requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
     try {
       const invoice = await createInvoiceFromProforma(req.params.publicId, req.adminUserId);

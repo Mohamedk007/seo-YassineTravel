@@ -121,11 +121,14 @@ async function hydrate(connection, id) {
   const [headers] = await connection.execute(
     `SELECT p.public_id AS publicId, p.proforma_number AS proformaNumber, p.status, p.currency,
             p.subtotal_mad AS subtotalMad, p.tax_total_mad AS taxTotalMad, p.total_mad AS totalMad,
+            i.public_id AS invoicePublicId, i.invoice_reference AS invoiceReference, i.status AS invoiceStatus,
             p.created_at AS createdAt, p.issued_at AS issuedAt,
             l.enquiry_reference AS enquiryReference,
             c.public_id AS customerPublicId, c.full_name AS customerName, c.email AS customerEmail,
             c.phone AS customerPhone, c.address AS customerAddress, c.city AS customerCity, c.ice AS customerIce
-       FROM proformas p JOIN customers c ON c.id = p.customer_id LEFT JOIN leads l ON l.id = p.lead_id WHERE p.id = ? LIMIT 1`, [id]
+       FROM proformas p JOIN customers c ON c.id = p.customer_id
+       LEFT JOIN invoices i ON i.proforma_id = p.id
+       LEFT JOIN leads l ON l.id = p.lead_id WHERE p.id = ? LIMIT 1`, [id]
   );
   if (!headers.length) return null;
   const [lines] = await connection.execute(
@@ -339,9 +342,12 @@ export async function listProformas({ page = 1, pageSize = 25 } = {}) {
   const rows = await query(
     `SELECT p.public_id AS publicId, p.proforma_number AS proformaNumber, p.status, p.currency,
             p.subtotal_mad AS subtotalMad, p.tax_total_mad AS taxTotalMad, p.total_mad AS totalMad, p.created_at AS createdAt,
+            i.public_id AS invoicePublicId, i.invoice_reference AS invoiceReference, i.status AS invoiceStatus,
             l.enquiry_reference AS enquiryReference,
             c.public_id AS customerPublicId, c.full_name AS customerName
-       FROM proformas p JOIN customers c ON c.id = p.customer_id LEFT JOIN leads l ON l.id = p.lead_id
+       FROM proformas p JOIN customers c ON c.id = p.customer_id
+       LEFT JOIN invoices i ON i.proforma_id = p.id
+       LEFT JOIN leads l ON l.id = p.lead_id
       ORDER BY p.id DESC LIMIT ? OFFSET ?`, [safePageSize, (safePage - 1) * safePageSize]
   );
   const [count] = await query('SELECT COUNT(*) AS total FROM proformas');
