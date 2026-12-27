@@ -25,7 +25,7 @@ import { isDatabaseConfigured } from "./server/db.js";
 import { authenticateStaff, hasPermission, permissionsForRole, listStaffUsers } from "./server/auth/staff.js";
 import { recordAudit, listAuditEvents } from "./server/modules/audit.js";
 import { listCustomers, getCustomer } from "./server/modules/admin-leads.js";
-import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote, assignLead } from "./server/modules/admin-leads.js";
+import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote, assignLead, softDeleteLeads } from "./server/modules/admin-leads.js";
 import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
 import { listTourProducts } from "./server/modules/catalog.js";
 import { createBooking, getBooking, listBookings, replaceBookingResources, updateBookingStatus } from "./server/modules/bookings.js";
@@ -1345,6 +1345,18 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       console.error("[admin] lead assignment failed:", error.message);
       res.status(503).json({ error: "The lead assignment could not be saved." });
+    }
+  });
+
+  api.delete("/leads", requirePermission('leads.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await softDeleteLeads(req.body?.publicIds, req.adminUser);
+      for (const publicId of result.deleted) await audit(req, 'lead.archived', 'lead', publicId);
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead archive failed:", error.message);
+      res.status(503).json({ error: "The selected leads could not be archived." });
     }
   });
 

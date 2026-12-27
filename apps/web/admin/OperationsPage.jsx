@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import { RowActions, SelectionCheckbox, SelectionToolbar } from './RowControls';
 
 const STATUS_OPTIONS = ['draft', 'provisional', 'confirmed', 'cancelled', 'completed'];
 
@@ -69,6 +70,7 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 	const [resourceJson, setResourceJson] = useState('[]');
 	const [resourceBusy, setResourceBusy] = useState(false);
 	const [resourceError, setResourceError] = useState(null);
+	const [selectedIds, setSelectedIds] = useState(() => new Set());
 	const [form, setForm] = useState(() => {
 		const lead = initialLead?.lead;
 		const metadata = leadMetadata(lead);
@@ -119,6 +121,9 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 	const rows = mode === 'calendar' ? data?.events || [] : data?.bookings || [];
 	const title = mode === 'calendar' ? 'Operations calendar' : 'Bookings';
 	const totalPages = data?.pageSize ? Math.max(1, Math.ceil((data.total || 0) / data.pageSize)) : 1;
+	const rowId = (row) => String((row.booking || row).publicId || row.id);
+	const toggleSelected = (id) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+	const toggleAll = () => setSelectedIds((current) => { const ids = rows.map(rowId); const all = ids.length > 0 && ids.every((id) => current.has(id)); const next = new Set(current); ids.forEach((id) => all ? next.delete(id) : next.add(id)); return next; });
 
 	const openBooking = async (publicId) => {
 		try {
@@ -246,7 +251,7 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 			<div className="adm-operation-layout">
 				<div>
 					{data ? <>
-						<div className="adm-card adm-table-scroll"><table className="adm-table"><thead><tr><th>Date range</th><th>Tour</th><th>Customer</th><th>Party</th><th>Status</th></tr></thead><tbody>{rows.map((row) => { const booking = row.booking || row; return <tr key={row.id || booking.publicId} onClick={() => openBooking(booking.publicId)}><td>{booking.startDate} → {booking.endDate}</td><td>{booking.staticTourId}</td><td>{booking.customerName || '—'}</td><td>{booking.partySize}</td><td><span className={statusClass(booking.status)}>{booking.status}</span></td></tr>; })}</tbody></table>{rows.length === 0 ? <p className="adm-muted adm-pad">No bookings match this range.</p> : null}</div><div className="adm-operation-pagination" aria-label={`${title} pages`}><span className="adm-muted adm-small">{data.total || 0} records · Page {data.page || filters.page} of {totalPages}</span><div><button className="adm-btn adm-btn-small" type="button" onClick={() => updateFilter('page', Math.max(1, filters.page - 1))} disabled={busy || filters.page <= 1}>Previous</button><button className="adm-btn adm-btn-small" type="button" onClick={() => updateFilter('page', Math.min(totalPages, filters.page + 1))} disabled={busy || filters.page >= totalPages}>Next</button></div></div></> : <p className="adm-muted adm-pad">Loading operations...</p>}
+						<div className="adm-card adm-table-scroll"><SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}><span className="adm-muted adm-small">Suppression désactivée : l’historique des réservations est conservé.</span></SelectionToolbar><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={rows.length > 0 && rows.every((row) => selectedIds.has(rowId(row)))} onChange={toggleAll} label={`Sélectionner toutes les ${title.toLowerCase()}`} /></th><th>Date range</th><th>Tour</th><th>Customer</th><th>Party</th><th>Status</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>{rows.map((row) => { const booking = row.booking || row; return <tr key={row.id || booking.publicId} onClick={() => openBooking(booking.publicId)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(rowId(row))} onChange={() => toggleSelected(rowId(row))} label={`Sélectionner ${booking.publicId}`} /></td><td>{booking.startDate} → {booking.endDate}</td><td>{booking.staticTourId}</td><td>{booking.customerName || '—'}</td><td>{booking.partySize}</td><td><span className={statusClass(booking.status)}>{booking.status}</span></td><td className="adm-actions-col"><RowActions onEdit={() => openBooking(booking.publicId)} onDelete={() => {}} canDelete={false} disabledReason="Les réservations ne sont pas supprimables pour préserver l’historique" /></td></tr>; })}</tbody></table>{rows.length === 0 ? <p className="adm-muted adm-pad">No bookings match this range.</p> : null}</div><div className="adm-operation-pagination" aria-label={`${title} pages`}><span className="adm-muted adm-small">{data.total || 0} records · Page {data.page || filters.page} of {totalPages}</span><div><button className="adm-btn adm-btn-small" type="button" onClick={() => updateFilter('page', Math.max(1, filters.page - 1))} disabled={busy || filters.page <= 1}>Previous</button><button className="adm-btn adm-btn-small" type="button" onClick={() => updateFilter('page', Math.min(totalPages, filters.page + 1))} disabled={busy || filters.page >= totalPages}>Next</button></div></div></> : <p className="adm-muted adm-pad">Loading operations...</p>}
 
 					{canWrite ? <form className="adm-card adm-operation-form" onSubmit={create}>
 						<h3>{initialLead ? 'Create booking from inquiry' : 'Create booking'}</h3>

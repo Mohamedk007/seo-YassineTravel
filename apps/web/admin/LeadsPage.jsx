@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { RowActions, SelectionCheckbox, SelectionToolbar } from './RowControls';
 
 const STATUS_LABELS = {
   new: 'New', contacted: 'Contacted', quoted: 'Quoted',
@@ -24,6 +25,7 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
   const [notificationError, setNotificationError] = useState('');
   const [staff, setStaff] = useState([]);
   const [staffError, setStaffError] = useState('');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -90,6 +92,36 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
     } catch (err) { setError(err.message); }
   };
 
+  const toggleSelected = (publicId) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(publicId)) next.delete(publicId); else next.add(publicId);
+      return next;
+    });
+  };
+  const toggleAll = () => {
+    setSelectedIds((current) => {
+      const pageIds = data?.leads?.map((lead) => lead.publicId) || [];
+      const allSelected = pageIds.length > 0 && pageIds.every((id) => current.has(id));
+      const next = new Set(current);
+      pageIds.forEach((id) => allSelected ? next.delete(id) : next.add(id));
+      return next;
+    });
+  };
+  const archiveSelected = async (publicIds = [...selectedIds]) => {
+    if (!publicIds.length || !window.confirm(`Archiver ${publicIds.length} demande${publicIds.length > 1 ? 's' : ''} ? Elles resteront dans l’historique d’audit.`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.archiveLeads(publicIds);
+      setSelectedIds(new Set());
+      if (selected && publicIds.includes(selected.lead.publicId)) setSelected(null);
+      notify('Demandes archivées.');
+      await load();
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  };
+
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return <div className="adm-page">
     <header className="adm-toolbar">
@@ -101,8 +133,8 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
       {notificationError ? <p className="adm-alert adm-alert-error">{notificationError}</p> : null}
       {!notifications && !notificationError ? <p className="adm-muted">Loading delivery status…</p> : null}
       {notifications && notifications.notifications.length === 0 ? <p className="adm-muted">No notification events yet.</p> : null}
-      {notifications?.notifications.length ? <div className="adm-table-scroll"><table className="adm-table"><thead><tr><th>Received</th><th>Lead</th><th>Event</th><th>Status</th><th>Attempts</th><th>Last error</th></tr></thead><tbody>
-        {notifications.notifications.map((item) => <tr key={item.id}><td>{date(item.createdAt)}</td><td>{item.leadPublicId}</td><td>{item.eventType}</td><td><span className={`adm-status adm-status-${item.status}`}>{item.status}</span></td><td>{item.attempts}</td><td>{item.lastError || '—'}</td></tr>)}
+      {notifications?.notifications.length ? <div className="adm-table-scroll"><table className="adm-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={notifications.notifications.length > 0} onChange={() => {}} label="Sélection des notifications indisponible" disabled /></th><th>Received</th><th>Lead</th><th>Event</th><th>Status</th><th>Attempts</th><th>Last error</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>
+        {notifications.notifications.map((item) => <tr key={item.id}><td className="adm-select-col"><SelectionCheckbox checked={false} onChange={() => {}} label="Notification historique" disabled /></td><td>{date(item.createdAt)}</td><td>{item.leadPublicId}</td><td>{item.eventType}</td><td><span className={`adm-status adm-status-${item.status}`}>{item.status}</span></td><td>{item.attempts}</td><td>{item.lastError || '—'}</td><td className="adm-actions-col"><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="Les événements de notification sont immuables" /></td></tr>)}
       </tbody></table></div> : null}
     </section>
     <div className="adm-lead-filters">
@@ -117,8 +149,11 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
       <div className="adm-lead-layout">
         <div className="adm-card adm-lead-table-wrap">
           <div className="adm-muted adm-small adm-lead-count">{data.total} lead{data.total === 1 ? '' : 's'}</div>
-          {data.leads.length === 0 ? <p className="adm-muted adm-pad">No leads match these filters.</p> : <table className="adm-table adm-lead-table"><thead><tr><th>Received</th><th>Customer</th><th>Request</th><th>Status</th></tr></thead><tbody>
-            {data.leads.map((lead) => <tr key={lead.publicId} className={selected?.lead.publicId === lead.publicId ? 'is-selected' : ''} onClick={() => open(lead)}><td>{date(lead.createdAt)}</td><td><strong>{lead.fullName}</strong><br /><span className="adm-muted">{lead.email || lead.phone || 'No contact'}</span></td><td>{lead.source === 'airport_transfer' ? `${lead.airportCode || 'Airport'} → ${lead.dropoff || '—'}` : 'Quote inquiry'}</td><td><span className={`adm-status adm-status-${lead.status}`}>{STATUS_LABELS[lead.status] || lead.status}</span></td></tr>)}
+          <SelectionToolbar selectedCount={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+            <button className="adm-btn adm-btn-small adm-btn-danger" type="button" onClick={() => archiveSelected()}>Archiver</button>
+          </SelectionToolbar>
+          {data.leads.length === 0 ? <p className="adm-muted adm-pad">No leads match these filters.</p> : <table className="adm-table adm-lead-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.leads.length > 0 && data.leads.every((lead) => selectedIds.has(lead.publicId))} onChange={toggleAll} label="Sélectionner toutes les demandes" /></th><th>Received</th><th>Customer</th><th>Request</th><th>Status</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>
+            {data.leads.map((lead) => <tr key={lead.publicId} className={selected?.lead.publicId === lead.publicId ? 'is-selected' : ''} onClick={() => open(lead)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(lead.publicId)} onChange={() => toggleSelected(lead.publicId)} label={`Sélectionner ${lead.fullName}`} /></td><td>{date(lead.createdAt)}</td><td><strong>{lead.fullName}</strong><br /><span className="adm-muted">{lead.email || lead.phone || 'No contact'}</span></td><td>{lead.source === 'airport_transfer' ? `${lead.airportCode || 'Airport'} → ${lead.dropoff || '—'}` : 'Quote inquiry'}</td><td><span className={`adm-status adm-status-${lead.status}`}>{STATUS_LABELS[lead.status] || lead.status}</span></td><td className="adm-actions-col"><RowActions onEdit={() => open(lead)} onDelete={() => archiveSelected([lead.publicId])} canDelete disabledReason="Archiver la demande" /></td></tr>)}
           </tbody></table>}
           <div className="adm-pagination"><button className="adm-btn adm-btn-small" disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span className="adm-muted">Page {filters.page} of {totalPages}</span><button className="adm-btn adm-btn-small" disabled={filters.page >= totalPages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>
         </div>
@@ -133,7 +168,7 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
           {selected.lead.airportCode ? <div className="adm-lead-message"><strong>Transfer</strong><p>{selected.lead.airportCode} → {selected.lead.dropoff}<br />{selected.lead.arrivalDate || 'Date not given'} {selected.lead.arrivalTime || ''}</p></div> : null}
           <div className="adm-lead-message"><strong>Message</strong><p>{selected.lead.message || 'No message.'}</p></div>
           {canCreateBooking && selected.lead.source !== 'airport_transfer' ? <div className="adm-lead-message"><strong>Convert to operations</strong><p>This inquiry is not a reservation. Create a draft booking after confirming tour dates and traveler details.</p><button className="adm-btn adm-btn-primary" type="button" onClick={() => onCreateBooking?.(selected)}>Create draft booking</button></div> : null}
-          <h4>Activity</h4><div className="adm-lead-events">{selected.events.map((event, index) => <div key={`${event.createdAt}-${index}`}><strong>{event.eventType.replaceAll('_', ' ')}</strong><span>{event.note || event.toStatus || ''}</span><small>{date(event.createdAt)} · {event.actor || 'system'}</small></div>)}</div>
+          <h4>Activity</h4><div className="adm-lead-events">{selected.events.map((event, index) => <div key={`${event.createdAt}-${index}`}><div className="adm-event-row"><SelectionCheckbox checked={false} onChange={() => {}} label="Historique immuable" disabled /><strong>{event.eventType.replaceAll('_', ' ')}</strong><RowActions onEdit={() => {}} onDelete={() => {}} canEdit={false} canDelete={false} disabledReason="L’historique des demandes est immuable" /></div><span>{event.note || event.toStatus || ''}</span><small>{date(event.createdAt)} · {event.actor || 'system'}</small></div>)}</div>
           <form onSubmit={saveNote}><label className="adm-label" htmlFor="lead-note">Add internal note</label><textarea id="lead-note" className="adm-input adm-textarea" rows="3" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Follow-up, quote details, next action…" /><button className="adm-btn adm-btn-primary" type="submit" disabled={!note.trim()}>Save note</button></form>
         </aside> : null}
       </div>

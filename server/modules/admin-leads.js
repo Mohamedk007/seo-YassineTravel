@@ -117,6 +117,33 @@ export async function assignLead(publicId, staffUserId, actor) {
   });
 }
 
+export async function softDeleteLeads(publicIds = [], actor) {
+  const ids = [...new Set((Array.isArray(publicIds) ? publicIds : [publicIds])
+    .filter((value) => typeof value === 'string' && value.trim())
+    .map((value) => value.trim().slice(0, 26)))].slice(0, 100);
+  if (!ids.length) return { deleted: [] };
+  return withTransaction(async (connection) => {
+    const placeholders = ids.map(() => '?').join(', ');
+    const [rows] = await connection.execute(
+      `SELECT id, public_id AS publicId FROM leads WHERE public_id IN (${placeholders}) AND deleted_at IS NULL FOR UPDATE`,
+      ids
+    );
+    if (!rows.length) return { deleted: [] };
+    const now = new Date();
+    await connection.execute(
+      `UPDATE leads SET deleted_at = ? WHERE id IN (${rows.map(() => '?').join(', ')})`,
+      [now, ...rows.map((row) => row.id)]
+    );
+    for (const row of rows) {
+      await connection.execute(
+        'INSERT INTO lead_events (lead_id, event_type, note, actor) VALUES (?, ?, ?, ?)',
+        [row.id, 'lead_archived', 'Lead archived from the admin inbox.', actor || null]
+      );
+    }
+    return { deleted: rows.map((row) => row.publicId) };
+  });
+}
+
 export async function listCustomers({ page = 1, pageSize = 25, search = '' } = {}) {
   const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
   const safePageSize = Math.min(100, Math.max(1, Number.parseInt(pageSize, 10) || 25));

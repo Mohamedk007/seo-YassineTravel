@@ -73,6 +73,7 @@ export const api = {
 	updateLeadStatus: (publicId, status) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/status`, { status }),
 	addLeadNote: (publicId, note) => request('POST', `/leads/${encodeURIComponent(publicId)}/notes`, { note }),
 	assignLead: (publicId, staffUserId) => request('PATCH', `/leads/${encodeURIComponent(publicId)}/assignment`, { staffUserId }),
+	archiveLeads: (publicIds) => request('DELETE', '/leads', { publicIds }),
 	createCustomer: (body) => request('POST', '/customers', body),
 	updateCustomer: (publicId, body) => request('PATCH', `/customers/${encodeURIComponent(publicId)}`, body),
 	listProformas: (params = {}) => request('GET', `/proformas${queryString(params)}`),
