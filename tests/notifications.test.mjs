@@ -16,8 +16,8 @@ const smtpEnv = {
   SMTP_SECURE: 'false',
   SMTP_USER: 'mailer@example.com',
   SMTP_PASSWORD: 'local-test-secret',
-  NOTIFICATION_FROM: 'trips@example.com',
-  NOTIFICATION_TO: 'team@example.com',
+  NOTIFICATION_FROM: 'admin@yassinetravel.com',
+  NOTIFICATION_TO: 'contact@yassinetravel.com',
 };
 
 test('notification delivery is disabled until all required SMTP settings exist', () => {
@@ -84,7 +84,42 @@ test('worker sends and marks a claimed event sent', async () => {
   assert.deepEqual(result, { sent: 1, retried: 0, failed: 0 });
   assert.equal(sent.length, 1);
   assert.match(sent[0].text, /Name: Amina/);
+  assert.equal(sent[0].from, 'admin@yassinetravel.com');
+  assert.equal(sent[0].to, 'contact@yassinetravel.com');
+  assert.equal(sent[0].replyTo, undefined);
   assert.ok(sql.some((statement) => statement.includes("status = 'sent'")));
+});
+
+test('worker uses a validated guest email as Reply-To for lead requests', async () => {
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async query(statement) {
+      if (statement.startsWith('SELECT')) {
+        return [[{
+          id: 10,
+          event_type: 'lead.created',
+          payload_json: { source: 'quote', name: 'Guest', email: 'guest@example.com' },
+          attempts: 0,
+        }]];
+      }
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const pool = {
+    async getConnection() { return connection; },
+    async execute() { return [{ affectedRows: 1 }]; },
+  };
+  const sent = [];
+  await processNotificationBatch({
+    pool,
+    env: smtpEnv,
+    transport: { async sendMail(message) { sent.push(message); } },
+    limit: 1,
+  });
+  assert.equal(sent[0].replyTo, 'guest@example.com');
 });
 
 test('worker schedules retry and stores only a safe error code', async () => {

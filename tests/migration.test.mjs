@@ -8,6 +8,7 @@ const operationsMigrationPath = path.join(process.cwd(), 'server', 'migrations',
 const fleetMigrationPath = path.join(process.cwd(), 'server', 'migrations', '007_fleet_registry.sql');
 const proformaMigrationPath = path.join(process.cwd(), 'server', 'migrations', '008_clients_proformas_fleet.sql');
 const invoiceMigrationPath = path.join(process.cwd(), 'server', 'migrations', '009_invoices_payments_tax_rules.sql');
+const requestMigrationPath = path.join(process.cwd(), 'server', 'migrations', '010_request_to_proforma.sql');
 
 function splitSqlStatements(sql) {
   const statements = [];
@@ -79,6 +80,14 @@ test('invoice migration keeps tax rules, transactional sequences, snapshots and 
 });
 
 
+test('request workflow migration supports readable enquiries and unnumbered drafts', async () => {
+  const sql = await readFile(requestMigrationPath, 'utf8');
+  const statements = splitSqlStatements(sql);
+  assert.ok(statements.some((statement) => statement.includes('enquiry_reference VARCHAR(32)')));
+  assert.ok(statements.some((statement) => statement.includes('CREATE TABLE IF NOT EXISTS enquiry_counters')));
+  assert.ok(statements.some((statement) => statement.includes('MODIFY COLUMN proforma_number VARCHAR(24) NULL')));
+  assert.ok(statements.some((statement) => statement.includes('proformas_lead_uq')));
+});
 test('operations migration keeps table dependencies and booking invariants intact', async () => {
   const sql = await readFile(operationsMigrationPath, 'utf8');
   const statements = splitSqlStatements(sql);

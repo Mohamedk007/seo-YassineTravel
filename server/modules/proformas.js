@@ -75,9 +75,10 @@ async function hydrate(connection, id) {
     `SELECT p.public_id AS publicId, p.proforma_number AS proformaNumber, p.status, p.currency,
             p.subtotal_mad AS subtotalMad, p.tax_total_mad AS taxTotalMad, p.total_mad AS totalMad,
             p.created_at AS createdAt, p.issued_at AS issuedAt,
+            l.enquiry_reference AS enquiryReference,
             c.public_id AS customerPublicId, c.full_name AS customerName, c.email AS customerEmail,
             c.phone AS customerPhone, c.address AS customerAddress, c.city AS customerCity, c.ice AS customerIce
-       FROM proformas p JOIN customers c ON c.id = p.customer_id WHERE p.id = ? LIMIT 1`, [id]
+       FROM proformas p JOIN customers c ON c.id = p.customer_id LEFT JOIN leads l ON l.id = p.lead_id WHERE p.id = ? LIMIT 1`, [id]
   );
   if (!headers.length) return null;
   const [lines] = await connection.execute(
@@ -97,16 +98,10 @@ export async function createProforma(input, actorId = null) {
   return withTransaction(async (connection) => {
     const [customers] = await connection.execute('SELECT id FROM customers WHERE public_id = ? FOR UPDATE', [customerPublicId]);
     if (!customers.length) throw validationError('Client was not found.');
-    await connection.execute('INSERT IGNORE INTO proforma_counters (id, last_number) VALUES (1, 0)');
-    const [counters] = await connection.execute('SELECT last_number FROM proforma_counters WHERE id = 1 FOR UPDATE');
-    if (!counters.length) throw new Error('Proforma counter was not initialized.');
-    const next = BigInt(counters[0].last_number) + 1n;
-    await connection.execute('UPDATE proforma_counters SET last_number = ? WHERE id = 1', [next.toString()]);
-    const proformaNumber = `PF-${next.toString().padStart(3, '0')}`;
     const [created] = await connection.execute(
       `INSERT INTO proformas (public_id, proforma_number, customer_id, status, currency, subtotal_mad, tax_total_mad, total_mad, created_by, updated_by)
-       VALUES (?, ?, ?, 'draft', 'MAD', ?, ?, ?, ?, ?)`,
-      [proformaId, proformaNumber, customers[0].id, calculated.subtotalMad, calculated.taxTotalMad, calculated.totalMad, actorId, actorId]
+       VALUES (?, NULL, ?, 'draft', 'MAD', ?, ?, ?, ?, ?)`,
+      [proformaId, customers[0].id, calculated.subtotalMad, calculated.taxTotalMad, calculated.totalMad, actorId, actorId]
     );
     for (const [sortOrder, line] of calculated.lines.entries()) {
       let vehicleId = null;
@@ -133,8 +128,9 @@ export async function listProformas({ page = 1, pageSize = 25 } = {}) {
   const rows = await query(
     `SELECT p.public_id AS publicId, p.proforma_number AS proformaNumber, p.status, p.currency,
             p.subtotal_mad AS subtotalMad, p.tax_total_mad AS taxTotalMad, p.total_mad AS totalMad, p.created_at AS createdAt,
+            l.enquiry_reference AS enquiryReference,
             c.public_id AS customerPublicId, c.full_name AS customerName
-       FROM proformas p JOIN customers c ON c.id = p.customer_id
+       FROM proformas p JOIN customers c ON c.id = p.customer_id LEFT JOIN leads l ON l.id = p.lead_id
       ORDER BY p.id DESC LIMIT ? OFFSET ?`, [safePageSize, (safePage - 1) * safePageSize]
   );
   const [count] = await query('SELECT COUNT(*) AS total FROM proformas');
@@ -148,13 +144,39 @@ export async function getProforma(publicIdValue) {
   });
 }
 
-export async function updateProformaStatus(publicIdValue, status, actorId = null) {
-  if (!['issued', 'accepted', 'cancelled'].includes(status)) throw validationError('Proforma status is invalid.');
+export async function validateAndNumberProforma(publicIdValue, actorId = null) {
   return withTransaction(async (connection) => {
-    const [rows] = await connection.execute('SELECT id, status FROM proformas WHERE public_id = ? FOR UPDATE', [String(publicIdValue || '').slice(0, 32)]);
+    const [rows] = await connection.execute('SELECT id, status, proforma_number FROM proformas WHERE public_id = ? FOR UPDATE', [String(publicIdValue || '').slice(0, 32)]);
     if (!rows.length) return null;
-    if (rows[0].status !== 'draft' && !(rows[0].status === 'issued' && status === 'accepted')) throw validationError('Only draft proformas can be issued or cancelled, and only issued proformas can be accepted.');
-    await connection.execute('UPDATE proformas SET status = ?, issued_at = ?, updated_by = ? WHERE id = ?', [status, status === 'issued' || status === 'accepted' ? new Date() : null, actorId, rows[0].id]);
+    if (rows[0].status !== 'draft') throw validationError('Only draft proformas can be validated.');
+    if (rows[0].proforma_number) return hydrate(connection, rows[0].id);
+    await connection.execute('INSERT IGNORE INTO proforma_counters (id, last_number) VALUES (1, 0)');
+    const [counters] = await connection.execute('SELECT last_number FROM proforma_counters WHERE id = 1 FOR UPDATE');
+    const next = BigInt(counters[0].last_number) + 1n;
+    const number = `PF-${next.toString().padStart(3, '0')}`;
+    await connection.execute('UPDATE proforma_counters SET last_number = ? WHERE id = 1', [next.toString()]);
+    await connection.execute('UPDATE proformas SET proforma_number = ?, status = \'issued\', issued_at = NOW(), updated_by = ? WHERE id = ?', [number, actorId, rows[0].id]);
+    return hydrate(connection, rows[0].id);
+  });
+}
+
+export async function updateProformaStatus(publicIdValue, status, actorId = null) {
+  if (!['accepted', 'cancelled'].includes(status)) {
+    if (status === 'issued') {
+      throw validationError('Use the validation action to assign a proforma number before issuing.');
+    }
+    throw validationError('Proforma status is invalid.');
+  }
+  return withTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id, status, proforma_number FROM proformas WHERE public_id = ? FOR UPDATE', [String(publicIdValue || '').slice(0, 32)]);
+    if (!rows.length) return null;
+    if (rows[0].status !== 'issued' && !(rows[0].status === 'draft' && status === 'cancelled')) {
+      throw validationError('Only issued proformas can be accepted, and only draft or issued proformas can be cancelled.');
+    }
+    if (status === 'accepted' && !rows[0].proforma_number) {
+      throw validationError('Only numbered proformas can be accepted.');
+    }
+    await connection.execute('UPDATE proformas SET status = ?, issued_at = ?, updated_by = ? WHERE id = ?', [status, status === 'accepted' ? new Date() : null, actorId, rows[0].id]);
     return hydrate(connection, rows[0].id);
   });
 }

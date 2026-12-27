@@ -13,7 +13,7 @@ export const CONTACT = {
 	// From the verified Google Business Profile map pin embedded on the
 	// Contact/Home pages (see mapEmbedUrl below) — not an
 	// approximate city-centre lookup.
-	geo: { latitude: 32.58048444451917, longitude: -9.093250888068443 },
+	geo: { latitude: 31.633451, longitude: -8.011887 },
 	// The real Google Business Profile listing embed (from Maps' own "Share ->
 	// Embed a map" panel), not a generic place/query search — pins the exact
 	// verified business location rather than an arbitrary "Marrakech, Morocco"

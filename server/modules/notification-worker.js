@@ -67,7 +67,7 @@ export function formatNewsletterEmail(payload = {}) {
   const subject = 'New newsletter subscription';
   const rows = [['Email', payload.email], ['Language', payload.locale], ['Source', payload.source]]
     .filter(([, value]) => value !== null && value !== undefined && value !== '');
-  const text = rows.map(([label, value]) => `${label}: ${value}`).join('\\n');
+  const text = rows.map(([label, value]) => `${label}: ${value}`).join('\n');
   const html = `<h2>${escapeHtml(subject)}</h2><table>${rows.map(([label, value]) => `<tr><th align="left">${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`).join('')}</table>`;
   return { subject, text, html };
 }
@@ -76,7 +76,7 @@ export function formatLeadEmail(payload = {}) {
   const transfer = payload.source === 'airport_transfer';
   const subject = transfer ? 'New airport transfer request' : 'New tour inquiry';
   const rows = [
-    ['Reference', payload.publicId],
+    ['Reference', payload.enquiryReference || payload.publicId],
     ['Name', payload.name],
     ['Email', payload.email],
     ['Phone', payload.phone],
@@ -144,6 +144,9 @@ export async function processNotificationBatch({ limit = 10, pool = getPool(), t
   const batchSize = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 10));
   const from = emailAddress('NOTIFICATION_FROM', env, 'CONTACT_EMAIL');
   const to = emailAddress('NOTIFICATION_TO', env, 'CONTACT_EMAIL');
+  if (from.toLowerCase() !== 'admin@yassinetravel.com' || to.toLowerCase() !== 'contact@yassinetravel.com') {
+    throw new Error('Notification worker requires NOTIFICATION_FROM=admin@yassinetravel.com and NOTIFICATION_TO=contact@yassinetravel.com.');
+  }
   const mailTransport = transport || createMailTransport(env);
   let sent = 0;
   let retried = 0;
@@ -156,7 +159,8 @@ export async function processNotificationBatch({ limit = 10, pool = getPool(), t
       if (!['lead.created', 'newsletter.subscribed'].includes(row.event_type)) throw Object.assign(new Error('Unsupported event'), { code: 'UNSUPPORTED_EVENT' });
       const payload = typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json;
       const mail = row.event_type === 'newsletter.subscribed' ? formatNewsletterEmail(payload) : formatLeadEmail(payload);
-      await mailTransport.sendMail({ from, to, subject: mail.subject, text: mail.text, html: mail.html });
+      const guestEmail = row.event_type === 'lead.created' && typeof payload?.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email) ? payload.email : null;
+      await mailTransport.sendMail({ from, to, ...(guestEmail ? { replyTo: guestEmail } : {}), subject: mail.subject, text: mail.text, html: mail.html });
       await pool.execute(
         `UPDATE notification_outbox
             SET status = 'sent', sent_at = NOW(), locked_at = NULL, last_error = NULL

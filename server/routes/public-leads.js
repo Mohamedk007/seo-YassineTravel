@@ -80,7 +80,7 @@ export function mountPublicLeadRoutes(app) {
     }
     try {
       const result = await createLead(value, { source: 'quote', idempotencyKey: idempotencyKey(req) });
-      res.status(result.duplicate ? 200 : 201).json({ ok: true, reference: result.publicId, duplicate: result.duplicate });
+      res.status(result.duplicate ? 200 : 201).json({ ok: true, reference: result.reference, enquiryId: result.publicId, proformaId: result.proformaPublicId, duplicate: result.duplicate });
     } catch (error) {
       console.error('[public-lead] inquiry failed', { code: error.code });
       res.status(503).json({ error: 'We could not save your request. Please retry or contact us on WhatsApp.' });
@@ -95,7 +95,7 @@ export function mountPublicLeadRoutes(app) {
     }
     try {
       const result = await createTransfer(value, { idempotencyKey: idempotencyKey(req) });
-      res.status(result.duplicate ? 200 : 201).json({ ok: true, reference: result.publicId, duplicate: result.duplicate });
+      res.status(result.duplicate ? 200 : 201).json({ ok: true, reference: result.reference, enquiryId: result.publicId, proformaId: result.proformaPublicId, duplicate: result.duplicate });
     } catch (error) {
       console.error('[public-lead] transfer failed', { code: error.code });
       res.status(503).json({ error: 'We could not save your request. Please retry or contact us on WhatsApp.' });

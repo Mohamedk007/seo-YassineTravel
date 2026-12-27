@@ -9,7 +9,7 @@ export async function listNotificationOutbox({ page = 1, pageSize = 25, status =
   const rows = await query(
     `SELECT o.id, o.event_type AS eventType, o.status, o.attempts,
             o.available_at AS availableAt, o.sent_at AS sentAt, o.last_error AS lastError,
-            o.created_at AS createdAt, l.public_id AS leadPublicId, l.source,
+            o.created_at AS createdAt, l.public_id AS leadPublicId, l.enquiry_reference AS enquiryReference, l.source,
             n.email AS newsletterEmail, n.locale AS newsletterLocale
        FROM notification_outbox o
        LEFT JOIN leads l ON l.id = o.lead_id
