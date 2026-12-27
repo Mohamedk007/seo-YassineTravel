@@ -1161,67 +1161,41 @@ export function AdminApp() {
 						Yassine <span>Travel</span>
 						<small>Admin</small>
 					</div>
-					<nav>
-						<button type="button" className={view.type === 'dashboard' ? 'is-active' : ''} onClick={() => navigate({ type: 'dashboard' })}>
-							Aujourd’hui
-						</button>
-						{sections.map((section) => (
-							<div className="adm-nav-section" key={section.id}>
-								<h4>{section.title}</h4>
-								{section.items.map((item) => (
-									<div className="adm-nav-item" key={item.key}>
-										<span className="adm-nav-label">{item.label}</span>
-										<span className="adm-row">
-											{item.variants.map((variant) => (
-												<button
-													type="button"
-													key={variant.key}
-													title={variant.key}
-													className={`adm-chip${view.key === variant.key ? ' is-active' : ''}${variant.overridden ? ' is-edited' : ''}`}
-													onClick={() => navigate({ type: 'content', key: variant.key })}
-												>
-													{variant.lang ? variant.lang.toUpperCase() : 'Edit'}
-												</button>
-											))}
-										</span>
+						<nav>
+							<div className="adm-nav-section">
+								<h4>Activité</h4>
+								<button type="button" className={view.type === 'dashboard' ? 'is-active' : ''} onClick={() => navigate({ type: 'dashboard' })}>Aujourd’hui</button>
+								{permissionAllowed(session, 'leads.read') ? <button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>Demandes</button> : null}
+								{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'proformas' ? 'is-active' : ''} onClick={() => navigate({ type: 'proformas' })}>Proformas</button> : null}
+								{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'prestations' ? 'is-active' : ''} onClick={() => navigate({ type: 'prestations' })}>Prestations</button> : null}
+								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Factures et comptabilité</button> : null}
+							</div>
+							<div className="adm-nav-section">
+								<h4>Référentiel</h4>
+								{permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>Clients</button> : null}
+								{sections.map((section) => (
+									<div className="adm-nav-item" key={section.id}>
+										<span className="adm-nav-label">{section.title}</span>
+										<span className="adm-row">{section.items.flatMap((item) => item.variants).map((variant) => (
+											<button type="button" key={variant.key} title={variant.key} className={`adm-chip${view.key === variant.key ? ' is-active' : ''}${variant.overridden ? ' is-edited' : ''}`} onClick={() => navigate({ type: 'content', key: variant.key })}>{variant.lang ? variant.lang.toUpperCase() : 'Edit'}</button>
+										))}</span>
 									</div>
 								))}
+								{permissionAllowed(session, 'fleet.read') ? <button type="button" className={view.type === 'fleet' ? 'is-active' : ''} onClick={() => navigate({ type: 'fleet' })}>Véhicules et entretien</button> : null}
+								{permissionAllowed(session, 'admin.tools') ? <button type="button" className={view.type === 'content' ? 'is-active' : ''} onClick={() => sections[0]?.items[0]?.variants[0] && navigate({ type: 'content', key: sections[0].items[0].variants[0].key })}>Contenu du site</button> : null}
+								{permissionAllowed(session, 'admin.tools') ? <button type="button" className="adm-nav-unavailable" disabled title="Aucun écran Paramètres autonome n’est disponible">Paramètres · non disponible</button> : null}
 							</div>
-						))}
-						<div className="adm-nav-section">
-							<h4>Outils</h4>
-							{permissionAllowed(session, 'calendar.read') || permissionAllowed(session, 'bookings.read') ? <>
-								{permissionAllowed(session, 'calendar.read') ? <button type="button" className={view.type === 'calendar' ? 'is-active' : ''} onClick={() => navigate({ type: 'calendar' })}>
-									Calendrier
-								</button> : null}
-								{permissionAllowed(session, 'bookings.read') ? <button type="button" className={view.type === 'bookings' ? 'is-active' : ''} onClick={() => navigate({ type: 'bookings' })}>
-									Réservations
-								</button> : null}
-							</> : null}
-							{permissionAllowed(session, 'leads.read') ? <button type="button" className={view.type === 'leads' ? 'is-active' : ''} onClick={() => navigate({ type: 'leads' })}>
-								Demandes
-							</button>
-							: null}
-{permissionAllowed(session, 'customers.read') ? <button type="button" className={view.type === 'customers' ? 'is-active' : ''} onClick={() => navigate({ type: 'customers' })}>
-								Clients
-							</button> : null}
-							{permissionAllowed(session, 'fleet.read') ? <button type="button" className={view.type === 'fleet' ? 'is-active' : ''} onClick={() => navigate({ type: 'fleet' })}>
-								Flotte
-							</button> : null}
-							{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'proformas' ? 'is-active' : ''} onClick={() => navigate({ type: 'proformas' })}>Proformas</button> : null}
-							{permissionAllowed(session, 'quotes.read') ? <button type="button" className={view.type === 'prestations' ? 'is-active' : ''} onClick={() => navigate({ type: 'prestations' })}>Prestations</button> : null}
-								{permissionAllowed(session, 'finance.read') ? <button type="button" className={view.type === 'billing' ? 'is-active' : ''} onClick={() => navigate({ type: 'billing' })}>Factures et comptabilité</button> : null}
-							{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>Journal</button> : null}
-							{permissionAllowed(session, 'admin.tools') ? <>
-								<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>
-									Médiathèque
-								</button>
-								<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>
-									Sauvegardes
-								</button>
-						</> : null}
-						</div>
-					</nav>
+							<div className="adm-nav-section">
+								<h4>Outils</h4>
+								{permissionAllowed(session, 'calendar.read') ? <button type="button" className={view.type === 'calendar' ? 'is-active' : ''} onClick={() => navigate({ type: 'calendar' })}>Calendrier</button> : null}
+								{permissionAllowed(session, 'bookings.read') ? <button type="button" className={view.type === 'bookings' ? 'is-active' : ''} onClick={() => navigate({ type: 'bookings' })}>Réservations</button> : null}
+								{permissionAllowed(session, 'reports.read') ? <button type="button" className={view.type === 'audit' ? 'is-active' : ''} onClick={() => navigate({ type: 'audit' })}>Journal</button> : null}
+								{permissionAllowed(session, 'admin.tools') ? <>
+									<button type="button" className={view.type === 'media' ? 'is-active' : ''} onClick={() => navigate({ type: 'media' })}>Médiathèque</button>
+									<button type="button" className={view.type === 'backups' ? 'is-active' : ''} onClick={() => navigate({ type: 'backups' })}>Sauvegardes</button>
+								</> : null}
+							</div>
+						</nav>
 					{permissionAllowed(session, 'admin.tools') ? <PushToRepo notify={notify} refreshKey={index} /> : null}
 					<div className="adm-sidebar-foot">
 						<span className="adm-muted adm-small">Signed in as {session.user} · {session.role || 'staff'}</span>
