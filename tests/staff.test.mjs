@@ -9,6 +9,9 @@ test('roles expose only their assigned permissions', () => {
   assert.equal(hasPermission('operations', 'outreach.simulate'), true);
   assert.equal(hasPermission('operations', 'bookings.override'), false);
   assert.equal(hasPermission('owner', 'bookings.override'), true);
+  assert.equal(hasPermission('owner', 'finance.delete'), true);
+  assert.equal(hasPermission('admin', 'finance.delete'), true);
+  assert.equal(hasPermission('operations', 'finance.delete'), false);
   assert.equal(hasPermission('sales', 'customers.write'), true);
   assert.equal(hasPermission('sales', 'outreach.read'), true);
   assert.equal(hasPermission('sales', 'outreach.simulate'), true);

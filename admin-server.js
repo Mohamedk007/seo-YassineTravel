@@ -36,6 +36,7 @@ import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenanc
 import { createProforma, addProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
 import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
 import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
+import { deleteCustomer, deleteCustomers, deleteInvoice, deleteInvoices, deletePayment, deleteProforma, deleteProformas, validateDestructiveRequest } from "./server/modules/destructive-management.js";
 import { OutreachValidationError, previewOutreach, simulateOutreach } from "./server/modules/outreach.js";
 
 const SESSION_COOKIE = "yt_admin";
@@ -1057,6 +1058,33 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
+  api.delete("/customers", requirePermission('finance.delete'), express.json({ limit: "30kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deleteCustomers(req.body.publicIds);
+      await audit(req, 'customer.bulk_deleted', 'customer', null, { ...confirmation, count: result.deleted.length, deleted: result.deleted, deletedProformas: result.deletedProformas, deletedInvoices: result.deletedInvoices });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] customer bulk delete failed:", error.message); res.status(503).json({ error: "Customers could not be deleted." });
+    }
+  });
+
+  api.delete("/customers/:publicId", requirePermission('finance.delete'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deleteCustomer(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Customer not found." });
+      await audit(req, 'customer.deleted', 'customer', result.publicId, { ...confirmation, deletedProformas: result.deletedProformas, deletedInvoices: result.deletedInvoices });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] customer delete failed:", error.message); res.status(503).json({ error: "Customer could not be deleted." });
+    }
+  });
+
   api.get("/customers/:publicId", requirePermission('customers.read'), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Customer management is unavailable until DATABASE_URL is configured." });
     try {
@@ -1075,6 +1103,31 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
     try { const proforma = await getProforma(req.params.publicId); if (!proforma) return res.status(404).json({ error: "Proforma not found." }); res.json(proforma); }
     catch (error) { console.error("[admin] proforma detail failed:", error.message); res.status(503).json({ error: "Proforma is temporarily unavailable." }); }
+  });
+  api.delete("/proformas", requirePermission('finance.delete'), express.json({ limit: "30kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deleteProformas(req.body.publicIds);
+      await audit(req, 'proforma.bulk_deleted', 'proforma', null, { ...confirmation, count: result.deleted.length, deleted: result.deleted, deletedInvoices: result.deletedInvoices });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma bulk delete failed:", error.message); res.status(503).json({ error: "Proformas could not be deleted." });
+    }
+  });
+  api.delete("/proformas/:publicId", requirePermission('finance.delete'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deleteProforma(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'proforma.deleted', 'proforma', result.publicId, { ...confirmation, deletedInvoices: result.invoicePublicIds });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] proforma delete failed:", error.message); res.status(503).json({ error: "Proforma could not be deleted." });
+    }
   });
   api.post("/proformas", requirePermission('quotes.write'), express.json({ limit: "50kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
@@ -1169,6 +1222,31 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     try { const invoice = await getInvoice(req.params.publicId); if (!invoice) return res.status(404).json({ error: "Invoice not found." }); res.json(invoice); }
     catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] invoice detail failed:", error.message); res.status(503).json({ error: "Invoice is temporarily unavailable." }); }
   });
+  api.delete("/invoices", requirePermission('finance.delete'), express.json({ limit: "30kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deleteInvoices(req.body.publicIds);
+      await audit(req, 'invoice.bulk_deleted', 'invoice', null, { ...confirmation, count: result.deleted.length, deleted: result.deleted });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice bulk delete failed:", error.message); res.status(503).json({ error: "Invoices could not be deleted." });
+    }
+  });
+  api.delete("/invoices/:publicId", requirePermission('finance.delete'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deleteInvoice(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Invoice not found." });
+      await audit(req, 'invoice.deleted', 'invoice', result.publicId, confirmation);
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice delete failed:", error.message); res.status(503).json({ error: "Invoice could not be deleted." });
+    }
+  });
   api.post("/proformas/:publicId/invoice", requirePermission('quotes.write'), requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
     try {
@@ -1196,6 +1274,19 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
       console.error("[admin] payment create failed:", error.message); res.status(503).json({ error: "Payment could not be recorded." });
+    }
+  });
+  api.delete("/invoices/:publicId/payments/:paymentPublicId", requirePermission('finance.delete'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Payments are unavailable." });
+    try {
+      const confirmation = validateDestructiveRequest(req.body);
+      const result = await deletePayment(req.params.publicId, req.params.paymentPublicId);
+      if (!result) return res.status(404).json({ error: "Payment not found." });
+      await audit(req, 'payment.deleted', 'payment', result.paymentPublicId, { ...confirmation, invoicePublicId: result.invoicePublicId });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] payment delete failed:", error.message); res.status(503).json({ error: "Payment could not be deleted." });
     }
   });
 
