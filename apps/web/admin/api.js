@@ -96,6 +96,7 @@ export const api = {
 	initializeInvoiceSequence: (body) => request('POST', '/invoice-sequences', body),
 	listInvoices: (params = {}) => request('GET', `/invoices${queryString(params)}`),
 	getInvoice: (publicId) => request('GET', `/invoices/${encodeURIComponent(publicId)}`),
+	updateInvoiceStatus: (publicId, status) => request('PATCH', `/invoices/${encodeURIComponent(publicId)}/status`, { status }),
 	deleteInvoice: (publicId, body) => request('DELETE', `/invoices/${encodeURIComponent(publicId)}`, body),
 	deleteInvoices: (publicIds, body) => request('DELETE', '/invoices', { ...body, publicIds }),
 	convertProformaToInvoice: (publicId) => request('POST', `/proformas/${encodeURIComponent(publicId)}/invoice`, {}),

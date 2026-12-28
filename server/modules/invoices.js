@@ -9,6 +9,7 @@ const QTY = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 const MAX_CENTS = 999999999999n;
 const ROUNDING_MODES = new Set(['half_up', 'half_even', 'down']);
 const PAYMENT_TYPES = new Set(['payment', 'refund']);
+const INVOICE_STATUSES = new Set(['issued', 'cancelled', 'credited']);
 const PRESTATION_STATUSES = new Set(['planned', 'confirmed', 'completed', 'cancelled']);
 
 function publicId() { return crypto.randomBytes(16).toString('hex'); }
@@ -166,6 +167,7 @@ function mapInvoice(row) {
     balanceMad: row.balanceMad || row.totalMad,
     snapshot: parseJson(row.documentSnapshot, null),
     lines: row.lines || [],
+    payments: row.payments || [],
   };
 }
 
@@ -191,7 +193,13 @@ async function hydrateInvoice(connection, id) {
             line_subtotal_mad AS lineSubtotalMad, line_tax_mad AS lineTaxMad, line_total_mad AS lineTotalMad,
             sort_order AS sortOrder FROM invoice_lines WHERE invoice_id = ? ORDER BY sort_order, id`, [id]
   );
-  const invoice = mapInvoice({ ...rows[0], lines });
+  const [payments] = await connection.execute(
+    `SELECT public_id AS publicId, entry_type AS entryType, amount_mad AS amountMad, currency,
+            DATE_FORMAT(paid_on, '%Y-%m-%d') AS paidOn, payment_method AS paymentMethod, reference, note,
+            created_by AS createdBy, created_at AS createdAt
+       FROM payments WHERE invoice_id = ? ORDER BY paid_on, id`, [id]
+  );
+  const invoice = mapInvoice({ ...rows[0], lines, payments: payments.map(mapPayment) });
   const totalPaid = BigInt(String(invoice.totalPaidMad).replace('.', ''));
   const totalRefunded = BigInt(String(invoice.totalRefundedMad).replace('.', ''));
   const total = BigInt(String(invoice.totalMad).replace('.', ''));
@@ -346,6 +354,18 @@ export async function getInvoice(publicIdValue) {
   });
 }
 
+export async function updateInvoiceStatus(publicIdValue, status) {
+  if (!ID.test(String(publicIdValue || ''))) throw validationError('A valid invoice ID is required.');
+  const nextStatus = String(status || '').trim();
+  if (!INVOICE_STATUSES.has(nextStatus)) throw validationError('Invoice status must be issued, cancelled or credited.');
+  return withTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id FROM invoices WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!rows.length) return null;
+    await connection.execute('UPDATE invoices SET status = ? WHERE id = ?', [nextStatus, rows[0].id]);
+    return hydrateInvoice(connection, rows[0].id);
+  });
+}
+
 export async function listPayments(invoicePublicId) {
   if (!ID.test(String(invoicePublicId || ''))) throw validationError('A valid invoice ID is required.');
   const rows = await query(
@@ -384,7 +404,12 @@ export async function addPayment(invoicePublicId, input, actorId = null) {
     const paid = decimal(totals[0].paid, 'Paid total', MONEY);
     const refunded = decimal(totals[0].refunded, 'Refunded total', MONEY);
     const available = entryType === 'payment' ? total - paid + refunded : paid - refunded;
-    if (amountCents > available) throw validationError(entryType === 'payment' ? 'Payment exceeds the invoice balance.' : 'Refund exceeds the net amount paid.');
+    if (amountCents > available) {
+      const limit = money(available);
+      throw validationError(entryType === 'payment'
+        ? `Payment exceeds the invoice balance. Maximum payment allowed: ${limit} MAD.`
+        : `Refund exceeds the net amount paid. Maximum refund allowed: ${limit} MAD.`);
+    }
     const paymentId = publicId();
     await connection.execute(
       `INSERT INTO payments (public_id, invoice_id, entry_type, amount_mad, currency, paid_on, payment_method, reference, note, created_by)

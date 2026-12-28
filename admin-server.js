@@ -35,7 +35,7 @@ import { searchAdminRecords } from "./server/modules/admin-search.js";
 import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenance, listFleetVehicles as listCrmFleetVehicles, updateFleetVehicle as updateCrmFleetVehicle } from "./server/modules/crm.js";
 import { createProforma, addProformaLine, duplicateProformaLine, updateProformaLine, deleteProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
 import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
-import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
+import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, updateInvoiceStatus, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
 import { deleteCustomer, deleteCustomers, deleteInvoice, deleteInvoices, deletePayment, deleteProforma, deleteProformas, validateDestructiveRequest } from "./server/modules/destructive-management.js";
 import { OutreachValidationError, previewOutreach, simulateOutreach } from "./server/modules/outreach.js";
 
@@ -1263,6 +1263,18 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
     try { const invoice = await getInvoice(req.params.publicId); if (!invoice) return res.status(404).json({ error: "Invoice not found." }); res.json(invoice); }
     catch (error) { if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] }); console.error("[admin] invoice detail failed:", error.message); res.status(503).json({ error: "Invoice is temporarily unavailable." }); }
+  });
+  api.patch("/invoices/:publicId/status", requirePermission('finance.write'), express.json({ limit: "10kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });
+    try {
+      const invoice = await updateInvoiceStatus(req.params.publicId, req.body?.status);
+      if (!invoice) return res.status(404).json({ error: "Invoice not found." });
+      await audit(req, 'invoice.status_changed', 'invoice', invoice.publicId, { status: invoice.status });
+      res.json(invoice);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] invoice status update failed:", error.message); res.status(503).json({ error: "Invoice status could not be changed." });
+    }
   });
   api.delete("/invoices", requirePermission('finance.delete'), express.json({ limit: "30kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Invoices are unavailable." });

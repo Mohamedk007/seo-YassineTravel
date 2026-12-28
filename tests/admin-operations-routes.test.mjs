@@ -115,6 +115,7 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal((await request('/invoices')).status, 401);
     assert.equal((await request('/invoices/invoice-id')).status, 401);
     assert.equal((await request('/invoices/invoice-id/payments')).status, 401);
+    assert.equal((await request('/invoices/invoice-id/status', { method: 'PATCH', headers: { 'X-Admin-Request': '1' } })).status, 401);
     assert.equal((await request('/invoices/invoice-id/payments', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
     assert.equal((await request('/proformas/proforma-id/invoice', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
     assert.equal((await request('/fleet/vehicle-id/maintenance', { method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 401);
@@ -129,6 +130,8 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal((await request('/tax-rules', { role: 'operations' })).status, 403);
     assert.equal((await request('/tax-rules', { role: 'sales', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
     assert.equal((await request('/invoices', { role: 'operations' })).status, 403);
+    assert.equal((await request('/invoices/invoice-id/status', { role: 'sales', method: 'PATCH', headers: { 'X-Admin-Request': '1' }, body: JSON.stringify({ status: 'issued' }) })).status, 403);
+    assert.equal((await request('/invoices/invoice-id/status', { role: 'operations', method: 'PATCH', headers: { 'X-Admin-Request': '1' }, body: JSON.stringify({ status: 'issued' }) })).status, 403);
     assert.equal((await request('/invoices/invoice-id/payments', { role: 'sales', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
     assert.equal((await request('/fleet/vehicle-id/maintenance', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
 
@@ -148,6 +151,15 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     });
     assert.equal(missingCsrf.status, 403);
     assert.match(missingCsrf.body.error, /X-Admin-Request/);
+
+    const missingStatusCsrf = await request('/invoices/invoice-id/status', {
+      role: 'accounting',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'issued' }),
+    });
+    assert.equal(missingStatusCsrf.status, 403);
+    assert.match(missingStatusCsrf.body.error, /X-Admin-Request/);
 
     process.env.DB_HOST = '127.0.0.1';
     process.env.DB_PORT = '3306';
@@ -190,6 +202,13 @@ test('admin operational routes enforce session, permission, CSRF, and validation
       body: JSON.stringify({ status: 'invalid' }),
     });
     assert.equal(invalidProformaStatus.status, 422);
+    const invalidInvoiceStatus = await request('/invoices/invoice-id/status', {
+      role: 'owner',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({ status: 'invalid' }),
+    });
+    assert.equal(invalidInvoiceStatus.status, 422);
 
     const overrideForbidden = await request('/bookings', {
       role: 'operations',
