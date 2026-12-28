@@ -146,6 +146,9 @@ function mapPayment(row) {
 
 function mapInvoice(row) {
   if (!row) return null;
+  const total = decimal(row.totalMad || '0.00', 'Invoice total', MONEY);
+  const paid = decimal(row.totalPaidMad || '0.00', 'Paid total', MONEY);
+  const refunded = decimal(row.totalRefundedMad || '0.00', 'Refunded total', MONEY);
   return {
     publicId: row.publicId,
     invoiceYear: row.invoiceYear,
@@ -169,7 +172,7 @@ function mapInvoice(row) {
     customerIce: row.customerIce,
     totalPaidMad: row.totalPaidMad || '0.00',
     totalRefundedMad: row.totalRefundedMad || '0.00',
-    balanceMad: row.balanceMad || row.totalMad,
+    balanceMad: money(total - paid + refunded),
     snapshot: parseJson(row.documentSnapshot, null),
     lines: row.lines || [],
     payments: row.payments || [],
