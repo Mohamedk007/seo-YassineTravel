@@ -4,8 +4,21 @@ import { Navbar } from './Navbar';
 import { WhatsAppWidget } from './WhatsAppWidget';
 import { useLocale } from '@/i18n/LocaleContext';
 
+function messageFromWhatsAppHref(href) {
+	try {
+		const message = new URL(href, window.location.origin).searchParams.get('text');
+		return message ? message.trim().slice(0, 10000) || null : null;
+	} catch {
+		return null;
+	}
+}
+
 function trackWhatsAppClick(lang, href) {
-	const payload = JSON.stringify({ locale: lang, landingPath: window.location.pathname, href });
+	const payload = JSON.stringify({
+		locale: lang,
+		landingPath: window.location.pathname,
+		message: messageFromWhatsAppHref(href),
+	});
 	if (navigator.sendBeacon) {
 		const accepted = navigator.sendBeacon('/api/public/whatsapp-clicks', new Blob([payload], { type: 'application/json' }));
 		if (accepted) return;

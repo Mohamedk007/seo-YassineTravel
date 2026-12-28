@@ -74,9 +74,10 @@ export function mountPublicLeadRoutes(app) {
 
   router.post('/whatsapp-clicks', async (req, res) => {
     const locale = req.body?.locale === 'fr' ? 'fr' : 'en';
-    const landingPath = typeof req.body?.landingPath === 'string' ? req.body.landingPath : null;
+    const landingPath = typeof req.body?.landingPath === 'string' ? req.body.landingPath.slice(0, 500) : null;
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 10000) || null : null;
     try {
-      const result = await createWhatsAppClick({ locale, landingPath, referrer: req.get('referer') || null });
+      const result = await createWhatsAppClick({ locale, landingPath, message, referrer: req.get('referer') || null });
       res.status(201).json({ ok: true, reference: result.reference, enquiryId: result.publicId });
     } catch (error) {
       console.error('[public-lead] WhatsApp click failed', { code: error.code });
