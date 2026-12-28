@@ -159,11 +159,17 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
     setBusy(true);
     setError('');
     try {
-      if (publicIds.length === 1) await api.archiveLead(publicIds[0]);
-      else await api.archiveLeads(publicIds);
+      const result = await api.archiveLeads(publicIds);
+      const deletedIds = new Set(result.deleted || []);
+      if (!deletedIds.size) throw new Error('Aucune demande n’a été archivée. Elle est peut-être déjà absente de la boîte de réception.');
       setSelectedIds(new Set());
-      if (selected && publicIds.includes(selected.lead.publicId)) setSelected(null);
-      notify('Demandes archivées.');
+      if (selected && deletedIds.has(selected.lead.publicId)) setSelected(null);
+      setData((current) => current ? {
+        ...current,
+        leads: current.leads.filter((lead) => !deletedIds.has(lead.publicId)),
+        total: Math.max(0, current.total - deletedIds.size),
+      } : current);
+      notify(deletedIds.size === 1 ? 'Demande archivée.' : `${deletedIds.size} demandes archivées.`);
       await load();
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
