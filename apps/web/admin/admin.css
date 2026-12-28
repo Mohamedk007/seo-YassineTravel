@@ -1292,10 +1292,11 @@ h4 {
 
 .adm-inline-form {
 	display: grid;
-	grid-template-columns: minmax(125px, 1fr) minmax(145px, 1.15fr) minmax(105px, .8fr) minmax(125px, 1fr) minmax(135px, 1fr) minmax(150px, 1.1fr) auto;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 	align-items: center;
 	gap: 6px;
-	min-width: 930px;
+	min-width: 0;
+	width: 100%;
 }
 
 .adm-inline-form .adm-input {
@@ -1304,16 +1305,39 @@ h4 {
 }
 
 .adm-inline-form .adm-input[name="amountMad"] {
-	min-width: 105px;
+	min-width: 0;
+}
+
+.adm-invoice-movement-cell {
+	min-width: 0;
+}
+
+.adm-invoice-balance {
+	margin: 0 0 7px;
+	font-size: 12px;
+	color: #8a5200;
+}
+
+.adm-invoice-balance-paid,
+.adm-invoice-balance-text.adm-invoice-balance-paid {
+	color: var(--adm-success);
+}
+
+.adm-invoice-balance-text {
+	color: #8a5200;
 }
 
 .adm-invoice-table {
-	min-width: 1510px;
+	min-width: 0;
+	width: 100%;
+	table-layout: fixed;
 }
 
 .adm-invoice-table th,
 .adm-invoice-table td {
 	vertical-align: middle;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .adm-invoice-status {
@@ -1323,33 +1347,35 @@ h4 {
 }
 
 .adm-invoice-actions {
-	min-width: 190px;
-	width: 190px;
+	min-width: 140px;
+	width: 140px;
 }
 
 .adm-invoice-actions,
 .adm-invoice-actions .adm-row-actions {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 6px;
 }
 
 .adm-invoice-actions .adm-row-actions {
-	white-space: nowrap;
+	white-space: normal;
 }
 
 .adm-invoice-submit {
 	min-height: 34px;
+	grid-column: 3 / -1;
 }
 
 @media (max-width: 1100px) {
 	.adm-inline-form {
-		grid-template-columns: repeat(3, minmax(140px, 1fr));
-		min-width: 460px;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		min-width: 0;
 	}
 
 	.adm-inline-form .adm-invoice-submit {
-		grid-column: span 3;
+		grid-column: 1 / -1;
 	}
 }
 
