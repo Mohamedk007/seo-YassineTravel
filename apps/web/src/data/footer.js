@@ -58,6 +58,7 @@ export const FOOTER_SECTIONS_BY_LANG = {
 				['Blog', 'blog'],
 				['Travel Guide', 'travelGuide'],
 				['FAQ', 'faq'],
+				['Terms and conditions', 'terms'],
 			]),
 		},
 		{
@@ -118,6 +119,7 @@ export const FOOTER_SECTIONS_BY_LANG = {
 				['Blog', 'blog'],
 				['Guide de voyage', 'travelGuide'],
 				['FAQ', 'faq'],
+				['Conditions générales', 'terms'],
 			]),
 		},
 		{

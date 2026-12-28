@@ -1,9 +1,12 @@
 import React from 'react';
 import ScrollToTop from './components/ScrollToTop';
 import { Analytics } from './components/Analytics';
+import { AgentTools } from './components/AgentTools';
+import { SiteConsentProvider } from './components/SiteConsentProvider';
 import { Toaster } from '@/components/ui/toaster';
 import { AppRoutes } from '@/routes';
 import { LocaleProvider } from '@/i18n/LocaleContext';
+import 'consentium/styles.css';
 
 // Isomorphic core: no Router (each entry supplies BrowserRouter/StaticRouter),
 // no window reads, no i18n mutation — see entry-client.jsx / entry-server.jsx
@@ -13,10 +16,13 @@ import { LocaleProvider } from '@/i18n/LocaleContext';
 export function AppShell({ lang, routes: Routes = AppRoutes }) {
 	return (
 		<LocaleProvider lang={lang}>
-			<ScrollToTop />
-			<Analytics />
-			<Routes />
-			<Toaster />
+			<SiteConsentProvider lang={lang}>
+				<ScrollToTop />
+				<Analytics />
+				<AgentTools />
+				<Routes />
+				<Toaster />
+			</SiteConsentProvider>
 		</LocaleProvider>
 	);
 }

@@ -9,6 +9,7 @@ const QTY = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 const MAX_CENTS = 999999999999n;
 const ROUNDING_MODES = new Set(['half_up', 'half_even', 'down']);
 const PAYMENT_TYPES = new Set(['payment', 'refund']);
+const INVOICE_STATUSES = new Set(['issued', 'cancelled', 'credited']);
 const PRESTATION_STATUSES = new Set(['planned', 'confirmed', 'completed', 'cancelled']);
 
 function publicId() { return crypto.randomBytes(16).toString('hex'); }
@@ -145,6 +146,9 @@ function mapPayment(row) {
 
 function mapInvoice(row) {
   if (!row) return null;
+  const total = decimal(row.totalMad || '0.00', 'Invoice total', MONEY);
+  const paid = decimal(row.totalPaidMad || '0.00', 'Paid total', MONEY);
+  const refunded = decimal(row.totalRefundedMad || '0.00', 'Refunded total', MONEY);
   return {
     publicId: row.publicId,
     invoiceYear: row.invoiceYear,
@@ -161,11 +165,17 @@ function mapInvoice(row) {
     proformaNumber: row.proformaNumber,
     customerPublicId: row.customerPublicId,
     customerName: row.customerName,
+    customerEmail: row.customerEmail,
+    customerPhone: row.customerPhone,
+    customerAddress: row.customerAddress,
+    customerCity: row.customerCity,
+    customerIce: row.customerIce,
     totalPaidMad: row.totalPaidMad || '0.00',
     totalRefundedMad: row.totalRefundedMad || '0.00',
-    balanceMad: row.balanceMad || row.totalMad,
+    balanceMad: money(total - paid + refunded),
     snapshot: parseJson(row.documentSnapshot, null),
     lines: row.lines || [],
+    payments: row.payments || [],
   };
 }
 
@@ -176,6 +186,8 @@ async function hydrateInvoice(connection, id) {
             i.tax_total_mad AS taxTotalMad, i.total_mad AS totalMad, i.document_snapshot AS documentSnapshot,
             i.issued_at AS issuedAt, i.created_at AS createdAt, p.public_id AS proformaPublicId,
             p.proforma_number AS proformaNumber, c.public_id AS customerPublicId, c.full_name AS customerName,
+            c.email AS customerEmail, c.phone AS customerPhone, c.address AS customerAddress,
+            c.city AS customerCity, c.ice AS customerIce,
             COALESCE(SUM(CASE WHEN pay.entry_type = 'payment' THEN pay.amount_mad ELSE 0 END), 0.00) AS totalPaidMad,
             COALESCE(SUM(CASE WHEN pay.entry_type = 'refund' THEN pay.amount_mad ELSE 0 END), 0.00) AS totalRefundedMad
        FROM invoices i JOIN proformas p ON p.id = i.proforma_id JOIN customers c ON c.id = i.customer_id
@@ -191,7 +203,13 @@ async function hydrateInvoice(connection, id) {
             line_subtotal_mad AS lineSubtotalMad, line_tax_mad AS lineTaxMad, line_total_mad AS lineTotalMad,
             sort_order AS sortOrder FROM invoice_lines WHERE invoice_id = ? ORDER BY sort_order, id`, [id]
   );
-  const invoice = mapInvoice({ ...rows[0], lines });
+  const [payments] = await connection.execute(
+    `SELECT public_id AS publicId, entry_type AS entryType, amount_mad AS amountMad, currency,
+            DATE_FORMAT(paid_on, '%Y-%m-%d') AS paidOn, payment_method AS paymentMethod, reference, note,
+            created_by AS createdBy, created_at AS createdAt
+       FROM payments WHERE invoice_id = ? ORDER BY paid_on, id`, [id]
+  );
+  const invoice = mapInvoice({ ...rows[0], lines, payments: payments.map(mapPayment) });
   const totalPaid = BigInt(String(invoice.totalPaidMad).replace('.', ''));
   const totalRefunded = BigInt(String(invoice.totalRefundedMad).replace('.', ''));
   const total = BigInt(String(invoice.totalMad).replace('.', ''));
@@ -269,7 +287,8 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
     for (const [index, line] of rawLines.entries()) {
       if (!allowedRate(rule, line.vatRate)) throw validationError(`Line ${index + 1} VAT rate is not present in the active tax rule.`);
     }
-    const calculated = calculateInvoice(rawLines, rule.roundingMode);
+    const invoiceRoundingMode = rule.roundingMode === 'down' ? 'half_up' : rule.roundingMode;
+    const calculated = calculateInvoice(rawLines, invoiceRoundingMode);
     const date = issuedAt instanceof Date ? issuedAt : new Date(issuedAt);
     if (Number.isNaN(date.getTime())) throw validationError('Invoice date is invalid.');
     const year = date.getUTCFullYear();
@@ -291,7 +310,7 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
       taxRule: {
         publicId: rule.publicId, versionLabel: rule.versionLabel, effectiveOn: rule.effectiveOn,
         vatRates: rule.vatRates, exemptCases: rule.exemptCases, zeroRatedCases: rule.zeroRatedCases,
-        legalFields: rule.legalFields, roundingMode: rule.roundingMode, invoiceWording: rule.invoiceWording,
+        legalFields: rule.legalFields, roundingMode: invoiceRoundingMode, invoiceWording: rule.invoiceWording,
         refundPolicy: rule.refundPolicy,
       },
       lines: calculated.lines,
@@ -346,6 +365,18 @@ export async function getInvoice(publicIdValue) {
   });
 }
 
+export async function updateInvoiceStatus(publicIdValue, status) {
+  if (!ID.test(String(publicIdValue || ''))) throw validationError('A valid invoice ID is required.');
+  const nextStatus = String(status || '').trim();
+  if (!INVOICE_STATUSES.has(nextStatus)) throw validationError('Invoice status must be issued, cancelled or credited.');
+  return withTransaction(async (connection) => {
+    const [rows] = await connection.execute('SELECT id FROM invoices WHERE public_id = ? FOR UPDATE', [publicIdValue]);
+    if (!rows.length) return null;
+    await connection.execute('UPDATE invoices SET status = ? WHERE id = ?', [nextStatus, rows[0].id]);
+    return hydrateInvoice(connection, rows[0].id);
+  });
+}
+
 export async function listPayments(invoicePublicId) {
   if (!ID.test(String(invoicePublicId || ''))) throw validationError('A valid invoice ID is required.');
   const rows = await query(
@@ -384,7 +415,12 @@ export async function addPayment(invoicePublicId, input, actorId = null) {
     const paid = decimal(totals[0].paid, 'Paid total', MONEY);
     const refunded = decimal(totals[0].refunded, 'Refunded total', MONEY);
     const available = entryType === 'payment' ? total - paid + refunded : paid - refunded;
-    if (amountCents > available) throw validationError(entryType === 'payment' ? 'Payment exceeds the invoice balance.' : 'Refund exceeds the net amount paid.');
+    if (amountCents > available) {
+      const limit = money(available);
+      throw validationError(entryType === 'payment'
+        ? `Payment exceeds the invoice balance. Maximum payment allowed: ${limit} MAD.`
+        : `Refund exceeds the net amount paid. Maximum refund allowed: ${limit} MAD.`);
+    }
     const paymentId = publicId();
     await connection.execute(
       `INSERT INTO payments (public_id, invoice_id, entry_type, amount_mad, currency, paid_on, payment_method, reference, note, created_by)

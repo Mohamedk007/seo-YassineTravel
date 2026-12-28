@@ -154,7 +154,7 @@ export function Gallery() {
 							{...getImageAttrs(src, lang, GALLERY_PAGE.title)}
 							className="w-full break-inside-avoid rounded-xl object-cover"
 							loading={index === 0 ? 'eager' : 'lazy'}
-							fetchPriority={index === 0 ? 'high' : 'auto'}
+							{...{ fetchpriority: index === 0 ? 'high' : 'auto' }}
 							decoding="async"
 						/>
 					))}

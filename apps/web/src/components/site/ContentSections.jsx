@@ -27,7 +27,7 @@ function SectionImage({ block, lang }) {
 				alt={block.imageAlt || attrs.alt}
 				className="w-full rounded-xl object-cover"
 				loading="lazy"
-				decoding="async"
+				sizes="(min-width: 1024px) 72rem, 100vw"
 			/>
 			{block.imageCaption ? <figcaption className="mt-2 text-center text-sm text-muted-foreground">{block.imageCaption}</figcaption> : null}
 		</figure>

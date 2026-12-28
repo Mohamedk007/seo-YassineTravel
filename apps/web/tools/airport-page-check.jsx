@@ -12,6 +12,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { I18nextProvider } from 'react-i18next';
 import { LocaleProvider } from '@/i18n/LocaleContext';
+import { SiteConsentProvider } from '@/components/SiteConsentProvider';
 import { createI18nInstance } from '@/i18n/config';
 import { AIRPORTS } from '@/data/airports';
 import { getPath } from '@/data/route-config';
@@ -30,11 +31,13 @@ function renderAirportPage(lang, slug) {
 		<HelmetProvider context={helmetContext}>
 			<I18nextProvider i18n={createI18nInstance(lang)}>
 				<LocaleProvider lang={lang}>
-					<MemoryRouter initialEntries={[path]}>
-						<Routes>
-							<Route path={path.replace(slug, ':slug')} element={<AirportTransferDetailPage />} />
-						</Routes>
-					</MemoryRouter>
+					<SiteConsentProvider lang={lang}>
+						<MemoryRouter initialEntries={[path]}>
+							<Routes>
+								<Route path={path.replace(slug, ':slug')} element={<AirportTransferDetailPage />} />
+							</Routes>
+						</MemoryRouter>
+					</SiteConsentProvider>
 				</LocaleProvider>
 			</I18nextProvider>
 		</HelmetProvider>

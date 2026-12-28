@@ -18,12 +18,17 @@
     "apps/*"
   ],
   "dependencies": {
+    "consentium": "github:ivandrenc/consentium",
     "express": "^5.2.1",
     "mysql2": "^3.11.0",
-    "nodemailer": "^11.3.0",
+    "nodemailer": "^11.4.1",
     "sanitize-html": "^2.18.0"
   },
   "devDependencies": {
-    "concurrently": "^10.0.3"
+    "concurrently": "^10.0.3",
+    "flatted": "3.6.1"
+  },
+  "overrides": {
+    "flatted": "3.6.1"
   }
 }
