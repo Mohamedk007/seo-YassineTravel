@@ -248,9 +248,11 @@ export default function AirportTransferDetailPage() {
 							alt={heroImage.alt}
 							width={heroImage.width}
 							height={heroImage.height}
+							srcSet={heroImage.srcSet}
+							sizes="(min-width: 1024px) 47.5vw, 100vw"
 							className="w-full rounded-2xl border border-border object-cover"
 							loading="eager"
-							fetchPriority="high"
+							{...{ fetchpriority: 'high' }}
 							decoding="async"
 						/>
 						<AirportTransferBookingForm airportName={airport.name} airportCode={airport.code} />

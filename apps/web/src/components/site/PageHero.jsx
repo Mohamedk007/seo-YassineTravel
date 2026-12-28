@@ -8,7 +8,7 @@ export function PageHero({ title, subtitle, image, crumb, imageAlt, preferImageA
 	// Falls back to the page title only when the image isn't one of the shared,
 	// individually described assets.
 	const attrs = getImageAttrs(image, lang, imageAlt || title);
-	const { width, height } = attrs;
+	const { width, height, srcSet } = attrs;
 	const alt = preferImageAlt && imageAlt ? imageAlt : attrs.alt;
 
 	return (
@@ -18,9 +18,10 @@ export function PageHero({ title, subtitle, image, crumb, imageAlt, preferImageA
 				alt={alt}
 				width={width}
 				height={height}
+				srcSet={srcSet}
 				className="absolute inset-0 h-full w-full object-cover"
 				loading="eager"
-				fetchPriority="high"
+				{...{ fetchpriority: 'high' }}
 				decoding="async"
 				sizes="100vw"
 			/>

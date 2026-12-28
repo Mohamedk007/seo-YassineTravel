@@ -18,6 +18,7 @@ export function Gallery({ images, altPrefix = 'Photo' }) {
 						className="h-full w-full object-cover transition duration-500 hover:scale-105"
 						loading="lazy"
 						decoding="async"
+						sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
 					/>
 				</div>
 			))}

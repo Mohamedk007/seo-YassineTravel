@@ -83,7 +83,7 @@ function HeroSection({ section: s, lang, routes, isMainHero }) {
         lang={lang}
         className="absolute inset-0 h-full w-full object-cover"
         loading={isMainHero ? 'eager' : 'lazy'}
-        fetchPriority={isMainHero ? 'high' : undefined}
+        {...(isMainHero ? { fetchpriority: 'high' } : {})}
         decoding="async"
         sizes="100vw"
       />
