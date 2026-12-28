@@ -187,6 +187,32 @@ function TrustSummarySection({ section: s, awards }) {
   );
 }
 
+function CoreServicesSection({ section: s, routes }) {
+  const services = list(s.services);
+  return (
+    <section className="mx-auto max-w-[90rem] px-5 py-20 lg:px-8">
+      <div className="mx-auto max-w-3xl text-center">
+        <Heading section={s} />
+        {s.description ? <p className="mt-4 text-muted-foreground">{s.description}</p> : null}
+      </div>
+      <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {services.map((service, i) => {
+          const Icon = ICONS[service.icon] || ArrowRight;
+          const href = service.routeKey ? routes[service.routeKey] : service.link;
+          return (
+            <Reveal key={`${service.title}-${i}`} delay={i * 70} className="group rounded-2xl bg-card p-6 shadow-sm ring-1 ring-border transition hover:-translate-y-1 hover:shadow-lg">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></div>
+              <h3 className="mt-4 font-display text-xl font-semibold">{service.title}</h3>
+              {service.text ? <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{service.text}</p> : null}
+              {href ? <Link to={href} className="mt-5 inline-flex items-center gap-2 font-semibold text-primary transition group-hover:gap-3">{service.linkLabel || 'Explore'} <ArrowRight className="h-4 w-4" /></Link> : null}
+            </Reveal>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function PopularToursSection({ section: s, tours, routes }) {
   return (
     <section className="bg-zellige py-20">
@@ -540,6 +566,7 @@ export const HOME_SECTION_COMPONENTS = {
   hero: HeroSection,
   awardsStrip: AwardsStripSection,
   trustSummary: TrustSummarySection,
+  coreServices: CoreServicesSection,
   popularTours: PopularToursSection,
   luxury: LuxurySection,
   whyChooseUs: WhyChooseUsSection,
