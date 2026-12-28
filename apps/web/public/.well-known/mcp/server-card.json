@@ -1,0 +1,11 @@
+{
+  "name": "Yassine Travel public agent interface",
+  "version": "1.0.0",
+  "description": "Read-only discovery for Yassine Travel's public travel content.",
+  "endpoint": "https://yassinetravel.com/",
+  "capabilities": {
+    "tools": false,
+    "resources": true,
+    "prompts": false
+  }
+}

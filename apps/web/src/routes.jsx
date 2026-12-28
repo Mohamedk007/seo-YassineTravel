@@ -16,6 +16,7 @@ const Faq = React.lazy(() => import('@/pages/ContentPages').then((mod) => ({ def
 const Gallery = React.lazy(() => import('@/pages/ContentPages').then((mod) => ({ default: mod.Gallery })));
 const Reviews = React.lazy(() => import('@/pages/ContentPages').then((mod) => ({ default: mod.Reviews })));
 const TravelGuide = React.lazy(() => import('@/pages/ContentPages').then((mod) => ({ default: mod.TravelGuide })));
+const Terms = React.lazy(() => import('@/pages/TermsPage').then((mod) => ({ default: mod.Terms })));
 const CustomTours = React.lazy(() => import('@/pages/ServicePages').then((mod) => ({ default: mod.CustomTours })));
 const PrivateDrivers = React.lazy(() => import('@/pages/ServicePages').then((mod) => ({ default: mod.PrivateDrivers })));
 const TourDetail = React.lazy(() => import('@/pages/TourPage').then((mod) => ({ default: mod.TourDetail })));
@@ -31,6 +32,7 @@ const CONTENT_PAGE_ROUTES = [
 	{ routeKey: 'gallery', element: <Gallery /> },
 	{ routeKey: 'faq', element: <Faq /> },
 	{ routeKey: 'contact', element: <Contact /> },
+	{ routeKey: 'terms', element: <Terms /> },
 ];
 
 const SERVICE_PAGE_ROUTES = [

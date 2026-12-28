@@ -38,6 +38,23 @@ app.use((req, res, next) => {
 
 const dist = path.join(__dirname, "dist/apps/web");
 const template = readFileSync(path.join(dist, "index.html"), "utf8");
+const HOME_MARKDOWN_FILES = {
+  en: path.join(dist, "home.md"),
+  fr: path.join(dist, "home-fr.md"),
+};
+
+function wantsMarkdown(req) {
+  return req.accepts(["html", "text/markdown"]) === "text/markdown";
+}
+
+function setHomepageLinks(res, lang) {
+  const markdownPath = lang === "fr" ? "/home-fr.md" : "/home.md";
+  res.setHeader(
+    "Link",
+    `<https://yassinetravel.com/llms.txt>; rel="alternate"; type="text/plain", <https://yassinetravel.com${markdownPath}>; rel="alternate"; type="text/markdown"`
+  );
+  res.setHeader("Vary", "Accept");
+}
 
 // Baseline security headers on every response (200s, redirects, and 404s
 // alike) — the site is HTTPS-only in production (TLS terminated upstream by
@@ -104,6 +121,10 @@ app.use(
 // loops forever.
 app.use(express.static(dist, { index: false, redirect: false }));
 
+app.get("/.well-known/mcp/server-card.json", (req, res) => {
+  res.type("application/json").sendFile(path.join(dist, ".well-known/mcp/server-card.json"));
+});
+
 // Route tables (by lang) used only to detect a true 404 before rendering, so
 // NotFoundPage's real body still ships but with the correct status code.
 // Paths here are basename-relative (e.g. "/", "/tour/:slug"), matching what
@@ -163,6 +184,16 @@ app.get("/{*any}", (req, res) => {
   // keeps working unchanged below — this only removes the redirect for the
   // un-prefixed form, it doesn't retire /en.
   const lang = langFromPath || defaultLanguage();
+
+  const isHomepage = rest === "/";
+  if (isHomepage) {
+    setHomepageLinks(res, lang);
+    if (wantsMarkdown(req)) {
+      const markdownFile = HOME_MARKDOWN_FILES[lang];
+      res.type("text/markdown").sendFile(markdownFile);
+      return;
+    }
+  }
 
   // Canonical URLs (sitemap, <link rel="canonical">) never carry a trailing
   // slash — redirect the slash form to match, so the two never live as two

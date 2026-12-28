@@ -11,6 +11,7 @@ import NotFoundPage from '@/pages/NotFoundPage';
 import { getRoutePaths } from './data/route-config';
 import { useLocale } from '@/i18n/LocaleContext';
 import { About, Contact, Faq, Gallery, Reviews, TravelGuide } from '@/pages/ContentPages';
+import { Terms } from '@/pages/TermsPage';
 import { CustomTours, PrivateDrivers } from '@/pages/ServicePages';
 import { TourDetail, ToursListing } from '@/pages/TourPage';
 import { TOUR_COLLECTIONS } from '@/data/tours/categories';
@@ -31,6 +32,7 @@ const CONTENT_PAGE_ROUTES = [
 	{ routeKey: 'gallery', element: <Gallery /> },
 	{ routeKey: 'faq', element: <Faq /> },
 	{ routeKey: 'contact', element: <Contact /> },
+	{ routeKey: 'terms', element: <Terms /> },
 ];
 
 const SERVICE_PAGE_ROUTES = [

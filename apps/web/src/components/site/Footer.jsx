@@ -131,10 +131,13 @@ function NewsletterBand({ section }) {
 	);
 }
 
-function LegalBand({ section }) {
+function LegalBand({ section, lang }) {
 	return (
 		<div className="border-t border-white/10 py-5 text-center text-xs text-white/50">
-			© {new Date().getFullYear()} {SITE_BRAND.name}. {section.text}
+			© {new Date().getFullYear()} {SITE_BRAND.name}. {section.text}{' '}
+			<SmartLink href={lang === 'fr' ? '/conditions-generales' : '/terms'} className="text-gold underline underline-offset-4 hover:text-gold/80">
+				{lang === 'fr' ? 'Conditions générales' : 'Terms and conditions'}
+			</SmartLink>
 		</div>
 	);
 }
@@ -161,7 +164,7 @@ export function Footer() {
 		<footer className="bg-ink text-white/80">
 			{groupSections(getFooterSections(lang)).map((group) => {
 				if (group.type === 'newsletter') return <NewsletterBand key={group.id} section={group} />;
-				if (group.type === 'legal') return <LegalBand key={group.id} section={group} />;
+				if (group.type === 'legal') return <LegalBand key={group.id} section={group} lang={lang} />;
 				return (
 					<div key={group.id} className={`mx-auto grid max-w-[90rem] gap-10 px-5 py-14 lg:px-8 ${GRID_COLUMNS[Math.min(group.items.length, 6)]}`}>
 						{group.items.map((section) => {

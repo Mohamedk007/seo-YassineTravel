@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
 
+# Content can appear in search results, but is not licensed for AI model training.
+Content-Signal: search=yes, ai-train=no
+
 # Hashed build assets carry no standalone search value and only waste crawl budget.
 Disallow: /assets/
 

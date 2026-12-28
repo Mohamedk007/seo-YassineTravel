@@ -1,6 +1,7 @@
 import React from 'react';
 import ScrollToTop from './components/ScrollToTop';
 import { Analytics } from './components/Analytics';
+import { AgentTools } from './components/AgentTools';
 import { Toaster } from '@/components/ui/toaster';
 import { AppRoutes } from '@/routes';
 import { LocaleProvider } from '@/i18n/LocaleContext';
@@ -15,6 +16,7 @@ export function AppShell({ lang, routes: Routes = AppRoutes }) {
 		<LocaleProvider lang={lang}>
 			<ScrollToTop />
 			<Analytics />
+			<AgentTools />
 			<Routes />
 			<Toaster />
 		</LocaleProvider>
