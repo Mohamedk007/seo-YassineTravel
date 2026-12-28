@@ -12,6 +12,7 @@ import { getRoutePaths } from './data/route-config';
 import { useLocale } from '@/i18n/LocaleContext';
 import { About, Contact, Faq, Gallery, Reviews, TravelGuide } from '@/pages/ContentPages';
 import { Terms } from '@/pages/TermsPage';
+import { Cookies } from '@/pages/CookiesPage';
 import { CustomTours, PrivateDrivers } from '@/pages/ServicePages';
 import { TourDetail, ToursListing } from '@/pages/TourPage';
 import { TOUR_COLLECTIONS } from '@/data/tours/categories';
@@ -33,6 +34,7 @@ const CONTENT_PAGE_ROUTES = [
 	{ routeKey: 'faq', element: <Faq /> },
 	{ routeKey: 'contact', element: <Contact /> },
 	{ routeKey: 'terms', element: <Terms /> },
+	{ routeKey: 'cookies', element: <Cookies /> },
 ];
 
 const SERVICE_PAGE_ROUTES = [

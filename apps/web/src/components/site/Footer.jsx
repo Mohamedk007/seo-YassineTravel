@@ -1,4 +1,5 @@
 import React from 'react';
+import { CookieSettingsLink } from 'consentium';
 import { Facebook, Instagram, Mail, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
 import { CONTACT, waLink } from '@/data/contact';
 import { getAwards } from '@/data/content';
@@ -137,7 +138,10 @@ function LegalBand({ section, lang }) {
 			© {new Date().getFullYear()} {SITE_BRAND.name}. {section.text}{' '}
 			<SmartLink href={lang === 'fr' ? '/conditions-generales' : '/terms'} className="text-gold underline underline-offset-4 hover:text-gold/80">
 				{lang === 'fr' ? 'Conditions générales' : 'Terms and conditions'}
-			</SmartLink>
+			</SmartLink>{' · '}
+			<CookieSettingsLink className="text-gold underline underline-offset-4 hover:text-gold/80">
+				{lang === 'fr' ? 'Paramètres des cookies' : 'Cookie settings'}
+			</CookieSettingsLink>
 		</div>
 	);
 }
