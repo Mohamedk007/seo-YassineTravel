@@ -1287,23 +1287,67 @@ h4 {
 }
 
 .adm-inline-form {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(125px, 1fr) minmax(145px, 1.15fr) minmax(105px, .8fr) minmax(125px, 1fr) minmax(135px, 1fr) minmax(150px, 1.1fr) auto;
 	align-items: center;
 	gap: 6px;
-	min-width: 360px;
+	min-width: 930px;
 }
 
 .adm-inline-form .adm-input {
-	width: auto;
-	min-width: 92px;
+	width: 100%;
+	min-width: 0;
 }
 
-.adm-inline-form .adm-input[name="paymentMethod"] {
-	min-width: 120px;
+.adm-inline-form .adm-input[name="amountMad"] {
+	min-width: 105px;
 }
 
+.adm-invoice-table {
+	min-width: 1510px;
+}
 
+.adm-invoice-table th,
+.adm-invoice-table td {
+	vertical-align: middle;
+}
+
+.adm-invoice-status {
+	width: 132px;
+	min-width: 132px;
+	padding-right: 28px;
+}
+
+.adm-invoice-actions {
+	min-width: 190px;
+	width: 190px;
+}
+
+.adm-invoice-actions,
+.adm-invoice-actions .adm-row-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.adm-invoice-actions .adm-row-actions {
+	white-space: nowrap;
+}
+
+.adm-invoice-submit {
+	min-height: 34px;
+}
+
+@media (max-width: 1100px) {
+	.adm-inline-form {
+		grid-template-columns: repeat(3, minmax(140px, 1fr));
+		min-width: 460px;
+	}
+
+	.adm-inline-form .adm-invoice-submit {
+		grid-column: span 3;
+	}
+}
 
 /* Atlas clair / centre de contrôle ----------------------------------------- */
 :root {
