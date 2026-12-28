@@ -277,7 +277,8 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
     for (const [index, line] of rawLines.entries()) {
       if (!allowedRate(rule, line.vatRate)) throw validationError(`Line ${index + 1} VAT rate is not present in the active tax rule.`);
     }
-    const calculated = calculateInvoice(rawLines, rule.roundingMode);
+    const invoiceRoundingMode = rule.roundingMode === 'down' ? 'half_up' : rule.roundingMode;
+    const calculated = calculateInvoice(rawLines, invoiceRoundingMode);
     const date = issuedAt instanceof Date ? issuedAt : new Date(issuedAt);
     if (Number.isNaN(date.getTime())) throw validationError('Invoice date is invalid.');
     const year = date.getUTCFullYear();
@@ -299,7 +300,7 @@ export async function createInvoiceFromProforma(proformaPublicId, actorId = null
       taxRule: {
         publicId: rule.publicId, versionLabel: rule.versionLabel, effectiveOn: rule.effectiveOn,
         vatRates: rule.vatRates, exemptCases: rule.exemptCases, zeroRatedCases: rule.zeroRatedCases,
-        legalFields: rule.legalFields, roundingMode: rule.roundingMode, invoiceWording: rule.invoiceWording,
+        legalFields: rule.legalFields, roundingMode: invoiceRoundingMode, invoiceWording: rule.invoiceWording,
         refundPolicy: rule.refundPolicy,
       },
       lines: calculated.lines,

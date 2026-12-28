@@ -15,6 +15,9 @@ test('invoice calculations support half-even and down rounding without floating 
   assert.equal(calculateInvoiceLine({ description: 'Half up', quantity: '1.25', unitPriceHtMad: '0.02', vatRate: '0' }, 'half_up').lineSubtotalMad, '0.03');
   assert.equal(calculateInvoiceLine({ description: 'Half even', quantity: '1.25', unitPriceHtMad: '0.02', vatRate: '0' }, 'half_even').lineSubtotalMad, '0.02');
   assert.equal(calculateInvoiceLine({ description: 'Down', quantity: '1.25', unitPriceHtMad: '0.02', vatRate: '0' }, 'down').lineSubtotalMad, '0.02');
+  const exactVat = { description: 'Prestation', quantity: '1', unitPriceHtMad: '1636.36', vatRate: '10' };
+  assert.equal(calculateInvoiceLine(exactVat, 'down').lineTaxMad, '163.63');
+  assert.equal(calculateInvoiceLine(exactVat, 'half_up').lineTaxMad, '163.64');
 });
 
 test('invoice totals aggregate normalized lines and identify zero-rated lines', () => {
