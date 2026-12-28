@@ -24,6 +24,10 @@
     "sanitize-html": "^2.18.0"
   },
   "devDependencies": {
-    "concurrently": "^10.0.3"
+    "concurrently": "^10.0.3",
+    "flatted": "3.6.1"
+  },
+  "overrides": {
+    "flatted": "3.6.1"
   }
 }
