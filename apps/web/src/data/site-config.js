@@ -20,6 +20,23 @@ export const SITE_BRAND = {
 	locale: 'en_US',
 };
 
+// Legal and contact details printed on operational proformas and invoices.
+// Keep these values in one place so the public site and admin documents stay consistent.
+export const BUSINESS_DOCUMENT_SETTINGS = {
+	legalName: 'YASSINE TRAVEL SARL',
+	ice: '003667891000063',
+	phone: '+212645431617 / +212606066518',
+	address: 'RES CHAMS AL MADINA IMM 007 Tassoultant, Marrakech',
+	cityOfIssue: 'Marrakech',
+	proformaStartingNumber: 1,
+	proformaFooter: 'Facture proforma : document non comptable, ne vaut pas facture définitive.',
+	commercialRegister: '159767',
+	professionalTax: '66206255',
+	registrationCode: '2907/TOUR/2025',
+	invoiceFooter: 'Merci de votre confiance.',
+	logoUrl: '/images/yassine-travel-logo.jpg',
+};
+
 // Everything below is marketing copy that's actually visible in the UI, so it
 // varies per language. Each dict is `{ en: {...}, fr: {...} }`; the flat
 // exports at the bottom (English) are kept for any call site not yet updated

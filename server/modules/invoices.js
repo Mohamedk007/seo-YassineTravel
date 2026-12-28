@@ -162,6 +162,11 @@ function mapInvoice(row) {
     proformaNumber: row.proformaNumber,
     customerPublicId: row.customerPublicId,
     customerName: row.customerName,
+    customerEmail: row.customerEmail,
+    customerPhone: row.customerPhone,
+    customerAddress: row.customerAddress,
+    customerCity: row.customerCity,
+    customerIce: row.customerIce,
     totalPaidMad: row.totalPaidMad || '0.00',
     totalRefundedMad: row.totalRefundedMad || '0.00',
     balanceMad: row.balanceMad || row.totalMad,
@@ -178,6 +183,8 @@ async function hydrateInvoice(connection, id) {
             i.tax_total_mad AS taxTotalMad, i.total_mad AS totalMad, i.document_snapshot AS documentSnapshot,
             i.issued_at AS issuedAt, i.created_at AS createdAt, p.public_id AS proformaPublicId,
             p.proforma_number AS proformaNumber, c.public_id AS customerPublicId, c.full_name AS customerName,
+            c.email AS customerEmail, c.phone AS customerPhone, c.address AS customerAddress,
+            c.city AS customerCity, c.ice AS customerIce,
             COALESCE(SUM(CASE WHEN pay.entry_type = 'payment' THEN pay.amount_mad ELSE 0 END), 0.00) AS totalPaidMad,
             COALESCE(SUM(CASE WHEN pay.entry_type = 'refund' THEN pay.amount_mad ELSE 0 END), 0.00) AS totalRefundedMad
        FROM invoices i JOIN proformas p ON p.id = i.proforma_id JOIN customers c ON c.id = i.customer_id
