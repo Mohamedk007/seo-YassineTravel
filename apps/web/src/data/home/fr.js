@@ -10,7 +10,6 @@ export const HOME_SECTIONS = [
 		trustPoints: ['Circuits entièrement privés', 'Devis sans engagement', 'Options d\'annulation gratuite'],
 		showLeadForm: true, leadFormTitle: 'Devis de voyage gratuit', leadFormSubtitle: 'Itinéraire personnalisé sous 24 heures.', image: IMG.duneSunset, imageAlt: '',
 	},
-	{ id: 'awards-strip', type: 'awardsStrip', hidden: false },
 	{
 		id: 'trust-summary', type: 'trustSummary', hidden: false, rating: '5,0', description: 'TripAdvisor', subdescription: '43 avis vérifiés', showAwards: true,
 		benefits: [
@@ -30,6 +29,7 @@ export const HOME_SECTIONS = [
 			{ icon: 'Mountain', title: 'Excursions à la journée', text: 'Découvrez davantage le Maroc depuis Marrakech, Fès, Casablanca et au-delà.', routeKey: 'dayTrips', linkLabel: 'Voir les excursions' },
 		],
 	},
+	{ id: 'awards-strip', type: 'awardsStrip', hidden: false },
 	{ id: 'popular-tours', type: 'popularTours', hidden: false, eyebrow: 'Les voyages les plus appréciés', title: 'Circuits populaires au Maroc', ctaLabel: 'Voir tous les circuits', featuredCount: 3 },
 	{
 		id: 'luxury', type: 'luxury', hidden: false, eyebrow: 'La différence du luxe', title: 'Dormez sous un ciel saharien, enveloppé d\'un confort cinq étoiles',

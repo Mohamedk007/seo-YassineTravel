@@ -13,7 +13,6 @@ export const HOME_SECTIONS = [
 		showLeadForm: true, leadFormTitle: 'Free Trip Quote', leadFormSubtitle: 'Personalised itinerary in 24 hours.',
 		image: IMG.duneSunset, imageAlt: '',
 	},
-	{ id: 'awards-strip', type: 'awardsStrip', hidden: false },
 	{
 		id: 'trust-summary', type: 'trustSummary', hidden: false, rating: '5.0',
 		description: 'TripAdvisor', subdescription: '43 verified reviews', showAwards: true,
@@ -35,6 +34,7 @@ export const HOME_SECTIONS = [
 			{ icon: 'Mountain', title: 'Day trips', text: 'See more of Morocco from Marrakech, Fes, Casablanca and beyond.', routeKey: 'dayTrips', linkLabel: 'See day trips' },
 		],
 	},
+	{ id: 'awards-strip', type: 'awardsStrip', hidden: false },
 	{ id: 'popular-tours', type: 'popularTours', hidden: false, eyebrow: 'Most Loved Journeys', title: 'Popular Morocco tours', ctaLabel: 'View all tours', featuredCount: 3 },
 	{
 		id: 'luxury', type: 'luxury', hidden: false, eyebrow: 'The Luxury Difference',
