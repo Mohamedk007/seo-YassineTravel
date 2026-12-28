@@ -134,6 +134,24 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     assert.equal((await request('/invoices/invoice-id/status', { role: 'operations', method: 'PATCH', headers: { 'X-Admin-Request': '1' }, body: JSON.stringify({ status: 'issued' }) })).status, 403);
     assert.equal((await request('/invoices/invoice-id/payments', { role: 'sales', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
     assert.equal((await request('/fleet/vehicle-id/maintenance', { role: 'accounting', method: 'POST', headers: { 'X-Admin-Request': '1' } })).status, 403);
+    assert.equal((await request('/leads/lead-id', { role: 'accounting', method: 'PATCH', headers: { 'X-Admin-Request': '1' }, body: JSON.stringify({ fullName: 'No access' }) })).status, 403);
+    assert.equal((await request('/leads/lead-id', { role: 'accounting', method: 'DELETE', headers: { 'X-Admin-Request': '1' } })).status, 403);
+    assert.equal((await request('/leads/lead-id', { method: 'PATCH', headers: { 'X-Admin-Request': '1' }, body: JSON.stringify({ fullName: 'No session' }) })).status, 401);
+    assert.equal((await request('/leads/lead-id', { method: 'DELETE', headers: { 'X-Admin-Request': '1' } })).status, 401);
+
+    const missingCsrfLeadEdit = await request('/leads/lead-id', {
+      role: 'sales',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: 'Missing CSRF' }),
+    });
+    assert.equal(missingCsrfLeadEdit.status, 403);
+
+    const missingCsrfLeadDelete = await request('/leads/lead-id', {
+      role: 'sales',
+      method: 'DELETE',
+    });
+    assert.equal(missingCsrfLeadDelete.status, 403);
 
     const accountingDashboard = await request('/dashboard', { role: 'accounting' });
     assert.equal(accountingDashboard.status, 503);
@@ -166,6 +184,21 @@ test('admin operational routes enforce session, permission, CSRF, and validation
     process.env.DB_NAME = 'route_test_only';
     process.env.DB_USER = 'route_test_only';
     process.env.DB_PASSWORD = 'route_test_only';
+
+    const invalidLeadEdit = await request('/leads/lead-id', {
+      role: 'owner',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({ fullName: '', email: 'not-an-email' }),
+    });
+    assert.equal(invalidLeadEdit.status, 422);
+    const invalidLeadAssignment = await request('/leads/lead-id/assignment', {
+      role: 'owner',
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+      body: JSON.stringify({ staffUserId: 'not-a-number' }),
+    });
+    assert.equal(invalidLeadAssignment.status, 422);
 
     const invalidCustomer = await request('/customers', {
       role: 'owner',

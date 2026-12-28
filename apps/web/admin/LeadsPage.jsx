@@ -17,6 +17,8 @@ function date(value) {
 export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, initialPublicId = '' }) {
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const [editBusy, setEditBusy] = useState(false);
   const [filters, setFilters] = useState({ status: '', search: '', page: 1 });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,16 +58,60 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
       .catch((err) => setStaffError(err.message));
   }, []);
 
-  const open = async (lead) => {
-    try { setSelected(await api.getLead(lead.publicId)); }
-    catch (err) { setError(err.message); }
+  const open = async (lead, editing = false) => {
+    try {
+      const result = await api.getLead(lead.publicId);
+      setSelected(result);
+      if (editing) {
+        setEditDraft({
+          fullName: result.lead.fullName || '',
+          email: result.lead.email || '',
+          phone: result.lead.phone || '',
+          requestedDates: result.lead.requestedDates || '',
+          passengers: result.lead.passengers ?? result.lead.passengerCount ?? '',
+          message: result.lead.message || '',
+        });
+      } else {
+        setEditDraft(null);
+      }
+    } catch (err) { setError(err.message); }
+  };
+
+  const startEdit = () => {
+    if (!selected) return;
+    const lead = selected.lead;
+    setEditDraft({
+      fullName: lead.fullName || '',
+      email: lead.email || '',
+      phone: lead.phone || '',
+      requestedDates: lead.requestedDates || '',
+      passengers: lead.passengers ?? lead.passengerCount ?? '',
+      message: lead.message || '',
+    });
+    setError('');
+  };
+
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    if (!selected || !editDraft) return;
+    setEditBusy(true);
+    setError('');
+    try {
+      await api.updateLead(selected.lead.publicId, editDraft);
+      const refreshed = await api.getLead(selected.lead.publicId);
+      setSelected(refreshed);
+      setEditDraft(null);
+      await load();
+      notify('Lead updated.');
+    } catch (err) { setError(err.message); }
+    finally { setEditBusy(false); }
   };
 
   const changeStatus = async (status) => {
     if (!selected) return;
     try {
-      await api.updateLeadStatus(selected.lead.publicId, status);
-      notify('Lead status updated.');
+      const result = await api.updateLeadStatus(selected.lead.publicId, status);
+      notify(result.completion?.publicId ? 'Lead completed and linked to a draft proforma.' : 'Lead status updated.');
       const refreshed = await api.getLead(selected.lead.publicId);
       setSelected(refreshed); load();
     } catch (err) { setError(err.message); }
@@ -113,7 +159,8 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
     setBusy(true);
     setError('');
     try {
-      await api.archiveLeads(publicIds);
+      if (publicIds.length === 1) await api.archiveLead(publicIds[0]);
+      else await api.archiveLeads(publicIds);
       setSelectedIds(new Set());
       if (selected && publicIds.includes(selected.lead.publicId)) setSelected(null);
       notify('Demandes archivées.');
@@ -153,18 +200,28 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
             <button className="adm-btn adm-btn-small adm-btn-danger" type="button" onClick={() => archiveSelected()}>Archiver</button>
           </SelectionToolbar>
           {data.leads.length === 0 ? <p className="adm-muted adm-pad">No leads match these filters.</p> : <table className="adm-table adm-lead-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.leads.length > 0 && data.leads.every((lead) => selectedIds.has(lead.publicId))} onChange={toggleAll} label="Sélectionner toutes les demandes" /></th><th>Received</th><th>Customer</th><th>Request</th><th>Status</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>
-            {data.leads.map((lead) => <tr key={lead.publicId} className={selected?.lead.publicId === lead.publicId ? 'is-selected' : ''} onClick={() => open(lead)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(lead.publicId)} onChange={() => toggleSelected(lead.publicId)} label={`Sélectionner ${lead.fullName}`} /></td><td>{date(lead.createdAt)}</td><td><strong>{lead.fullName}</strong><br /><span className="adm-muted">{lead.email || lead.phone || 'No contact'}</span></td><td>{lead.source === 'airport_transfer' ? `${lead.airportCode || 'Airport'} → ${lead.dropoff || '—'}` : 'Quote inquiry'}</td><td><span className={`adm-status adm-status-${lead.status}`}>{STATUS_LABELS[lead.status] || lead.status}</span></td><td className="adm-actions-col"><RowActions onEdit={() => open(lead)} onDelete={() => archiveSelected([lead.publicId])} canDelete disabledReason="Archiver la demande" /></td></tr>)}
+            {data.leads.map((lead) => <tr key={lead.publicId} className={selected?.lead.publicId === lead.publicId ? 'is-selected' : ''} onClick={() => open(lead)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(lead.publicId)} onChange={() => toggleSelected(lead.publicId)} label={`Sélectionner ${lead.fullName}`} /></td><td>{date(lead.createdAt)}</td><td><strong>{lead.fullName}</strong><br /><span className="adm-muted">{lead.email || lead.phone || 'No contact'}</span></td><td>{lead.source === 'airport_transfer' ? `${lead.airportCode || 'Airport'} → ${lead.dropoff || '—'}` : 'Quote inquiry'}</td><td><span className={`adm-status adm-status-${lead.status}`}>{STATUS_LABELS[lead.status] || lead.status}</span></td><td className="adm-actions-col"><RowActions onEdit={() => open(lead, true)} onDelete={() => archiveSelected([lead.publicId])} canDelete disabledReason="Archiver la demande" /></td></tr>)}
           </tbody></table>}
           <div className="adm-pagination"><button className="adm-btn adm-btn-small" disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span className="adm-muted">Page {filters.page} of {totalPages}</span><button className="adm-btn adm-btn-small" disabled={filters.page >= totalPages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>
         </div>
-        {selected ? <aside className="adm-card adm-lead-detail"><div className="adm-lead-detail-head"><div><h3>{selected.lead.fullName}</h3><span className="adm-muted adm-small">{selected.lead.publicId}</span></div><button className="adm-btn adm-btn-small" onClick={() => setSelected(null)}>Close</button></div>
+        {selected ? <aside className="adm-card adm-lead-detail"><div className="adm-lead-detail-head"><div><h3>{selected.lead.fullName}</h3><span className="adm-muted adm-small">{selected.lead.publicId}</span></div><div className="adm-lead-detail-actions"><button className="adm-btn adm-btn-small" type="button" onClick={startEdit} disabled={editBusy}>Edit</button><button className="adm-btn adm-btn-small" type="button" onClick={() => { setSelected(null); setEditDraft(null); }}>Close</button></div></div>
           <label className="adm-label">Status<select className="adm-input" value={selected.lead.status} onChange={(e) => changeStatus(e.target.value)}>{(data?.statuses || Object.keys(STATUS_LABELS)).map((status) => <option key={status} value={status}>{STATUS_LABELS[status] || status}</option>)}{!data?.statuses?.includes(selected.lead.status) ? <option value={selected.lead.status}>{STATUS_LABELS[selected.lead.status] || `${selected.lead.status} (historical)`}</option> : null}</select></label>
           <label className="adm-label">Assigned to<select className="adm-input" value={selected.lead.assignedTo || ''} onChange={(e) => assign(e.target.value)} disabled={staffError && staff.length === 0}>
             <option value="">Unassigned</option>
+            {selected.lead.assignedTo && !staff.some((member) => Number(member.id) === Number(selected.lead.assignedTo)) ? <option value={selected.lead.assignedTo}>{selected.lead.assignedToName || `Staff user ${selected.lead.assignedTo}`}</option> : null}
             {staff.map((member) => <option key={member.id} value={member.id}>{member.username} ({member.role})</option>)}
           </select></label>
-          {staffError && staff.length === 0 ? <p className="adm-muted adm-small">Staff assignment is unavailable until the staff migration is applied.</p> : null}
-          <dl className="adm-lead-meta"><dt>Email</dt><dd>{selected.lead.email || '—'}</dd><dt>Phone</dt><dd>{selected.lead.phone || '—'}</dd><dt>Source</dt><dd>{selected.lead.source}</dd><dt>Received</dt><dd>{date(selected.lead.createdAt)}</dd><dt>Dates</dt><dd>{selected.lead.requestedDates || '—'}</dd><dt>Passengers</dt><dd>{selected.lead.passengers || selected.lead.passengerCount || '—'}</dd></dl>
+          {staffError && staff.length === 0 ? <p className="adm-muted adm-small">{staffError} <button className="adm-btn adm-btn-small" type="button" onClick={() => api.listStaff().then((result) => { setStaff(result.staff || []); setStaffError(''); }).catch((err) => setStaffError(err.message))}>Retry</button></p> : null}
+          {editDraft ? <form className="adm-lead-edit-form" onSubmit={saveEdit}>
+            <label className="adm-label">Name<input className="adm-input" required value={editDraft.fullName} onChange={(e) => setEditDraft({ ...editDraft, fullName: e.target.value })} /></label>
+            <label className="adm-label">Email<input className="adm-input" type="email" value={editDraft.email} onChange={(e) => setEditDraft({ ...editDraft, email: e.target.value })} /></label>
+            <label className="adm-label">Phone<input className="adm-input" value={editDraft.phone} onChange={(e) => setEditDraft({ ...editDraft, phone: e.target.value })} /></label>
+            <label className="adm-label">Requested dates<input className="adm-input" value={editDraft.requestedDates} onChange={(e) => setEditDraft({ ...editDraft, requestedDates: e.target.value })} /></label>
+            <label className="adm-label">Passengers<input className="adm-input" type="number" min="1" max="200" value={editDraft.passengers} onChange={(e) => setEditDraft({ ...editDraft, passengers: e.target.value })} /></label>
+            <label className="adm-label">Message<textarea className="adm-input adm-textarea" rows="5" value={editDraft.message} onChange={(e) => setEditDraft({ ...editDraft, message: e.target.value })} /></label>
+            <div className="adm-inline-actions"><button className="adm-btn adm-btn-primary" type="submit" disabled={editBusy}>{editBusy ? 'Saving…' : 'Save changes'}</button><button className="adm-btn" type="button" onClick={() => setEditDraft(null)} disabled={editBusy}>Cancel</button></div>
+          </form> : <dl className="adm-lead-meta"><dt>Email</dt><dd>{selected.lead.email || '—'}</dd><dt>Phone</dt><dd>{selected.lead.phone || '—'}</dd><dt>Source</dt><dd>{selected.lead.source}</dd><dt>Received</dt><dd>{date(selected.lead.createdAt)}</dd><dt>Dates</dt><dd>{selected.lead.requestedDates || '—'}</dd><dt>Passengers</dt><dd>{selected.lead.passengers || selected.lead.passengerCount || '—'}</dd></dl>}
+          {selected.lead.proformaPublicId ? <div className="adm-lead-message adm-alert-success"><strong>Linked proforma</strong><p>{selected.lead.proformaNumber || selected.lead.proformaPublicId}<br />Prestation linked and ready for pricing.</p></div> : null}
           {selected.lead.airportCode ? <div className="adm-lead-message"><strong>Transfer</strong><p>{selected.lead.airportCode} → {selected.lead.dropoff}<br />{selected.lead.arrivalDate || 'Date not given'} {selected.lead.arrivalTime || ''}</p></div> : null}
           <div className="adm-lead-message"><strong>Message</strong><p>{selected.lead.message || 'No message.'}</p></div>
           {canCreateBooking && selected.lead.source !== 'airport_transfer' ? <div className="adm-lead-message"><strong>Convert to operations</strong><p>This inquiry is not a reservation. Create a draft booking after confirming tour dates and traveler details.</p><button className="adm-btn adm-btn-primary" type="button" onClick={() => onCreateBooking?.(selected)}>Create draft booking</button></div> : null}

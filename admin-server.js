@@ -25,7 +25,7 @@ import { isDatabaseConfigured } from "./server/db.js";
 import { authenticateStaff, hasPermission, permissionsForRole, listStaffUsers } from "./server/auth/staff.js";
 import { recordAudit, listAuditEvents } from "./server/modules/audit.js";
 import { listCustomers, getCustomer } from "./server/modules/admin-leads.js";
-import { STATUSES, listLeads, getLead, updateLeadStatus, addLeadNote, assignLead, softDeleteLeads } from "./server/modules/admin-leads.js";
+import { STATUSES, listLeads, getLead, updateLead, updateLeadStatus, addLeadNote, assignLead, softDeleteLeads } from "./server/modules/admin-leads.js";
 import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
 import { listTourProducts } from "./server/modules/catalog.js";
 import { createBooking, getBooking, listBookings, replaceBookingResources, updateBookingStatus } from "./server/modules/bookings.js";
@@ -1487,10 +1487,24 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     }
   });
 
+  api.patch("/leads/:publicId", requirePermission('leads.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await updateLead(req.params.publicId, req.body, req.adminUser);
+      if (!result) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.updated', 'lead', req.params.publicId, { fields: Object.keys(req.body || {}) });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] lead edit failed:", error.message);
+      res.status(503).json({ error: "The lead could not be updated." });
+    }
+  });
+
   api.patch("/leads/:publicId/status", requirePermission('leads.write'), express.json({ limit: "10kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
     try {
-      const result = await updateLeadStatus(req.params.publicId, req.body?.status, req.adminUser);
+      const result = await updateLeadStatus(req.params.publicId, req.body?.status, req.adminUser, req.adminUserId);
       if (result?.error) return res.status(422).json(result);
       if (!result) return res.status(404).json({ error: "Lead not found." });
       await audit(req, 'lead.status_changed', 'lead', req.params.publicId, { status: result.status, changed: result.changed });
@@ -1538,6 +1552,19 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       console.error("[admin] lead archive failed:", error.message);
       res.status(503).json({ error: "The selected leads could not be archived." });
+    }
+  });
+
+  api.delete("/leads/:publicId", requirePermission('leads.write'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await softDeleteLeads([req.params.publicId], req.adminUser);
+      if (!result.deleted.length) return res.status(404).json({ error: "Lead not found." });
+      await audit(req, 'lead.archived', 'lead', req.params.publicId);
+      res.json(result);
+    } catch (error) {
+      console.error("[admin] lead archive failed:", error.message);
+      res.status(503).json({ error: "The lead could not be archived." });
     }
   });
 
