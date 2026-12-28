@@ -59,6 +59,56 @@
         ]
       },
       {
+        "id": "core-services",
+        "type": "coreServices",
+        "hidden": false,
+        "eyebrow": "Travel your way",
+        "title": "Choose the right way to discover Morocco",
+        "description": "From a smooth airport pickup to a fully tailor-made journey, we make every part of your Morocco trip simple.",
+        "services": [
+          {
+            "icon": "Plane",
+            "category": "Transfers",
+            "title": "Airport transfers",
+            "text": "Meet-and-greet, flight tracking and fixed-price private pickups.",
+            "routeKey": "airportTransfers",
+            "linkLabel": "Plan your transfer",
+            "image": "@img:rak",
+            "imageAlt": "Private airport transfer in Morocco"
+          },
+          {
+            "icon": "Car",
+            "category": "Transport",
+            "title": "Private drivers",
+            "text": "Comfortable vehicles and a trusted local driver for your itinerary.",
+            "routeKey": "privateDrivers",
+            "linkLabel": "Meet your driver",
+            "image": "@img:Driver",
+            "imageAlt": "Private driver helping travellers in Morocco"
+          },
+          {
+            "icon": "Compass",
+            "category": "Multi-day journeys",
+            "title": "Private tours",
+            "text": "Flexible multi-day journeys designed around your dates and interests.",
+            "routeKey": "privateTours",
+            "linkLabel": "Explore private tours",
+            "image": "@img:couple",
+            "imageAlt": "Travellers on a private Morocco tour"
+          },
+          {
+            "icon": "Mountain",
+            "category": "Experiences",
+            "title": "Day trips",
+            "text": "See more of Morocco from Marrakech, Fes, Casablanca and beyond.",
+            "routeKey": "dayTrips",
+            "linkLabel": "See day trips",
+            "image": "@img:aitBenhaddouVillage",
+            "imageAlt": "Ait Ben Haddou day trip in Morocco"
+          }
+        ]
+      },
+      {
         "id": "popular-tours",
         "type": "popularTours",
         "hidden": false,
@@ -258,11 +308,60 @@
         ]
       },
       {
+        "id": "core-services",
+        "type": "coreServices",
+        "hidden": false,
+        "eyebrow": "Votre façon de voyager",
+        "title": "Choisissez la meilleure façon de découvrir le Maroc",
+        "description": "D'un accueil fluide à l'aéroport à un voyage entièrement sur mesure, nous simplifions chaque étape de votre séjour au Maroc.",
+        "services": [
+          {
+            "icon": "Plane",
+            "category": "Transferts",
+            "title": "Transferts aéroport",
+            "text": "Accueil personnalisé, suivi des vols et prise en charge privée à prix fixe.",
+            "routeKey": "airportTransfers",
+            "linkLabel": "Planifier votre transfert",
+            "image": "@img:rak",
+            "imageAlt": "Transfert privé depuis un aéroport marocain"
+          },
+          {
+            "icon": "Car",
+            "category": "Transport",
+            "title": "Chauffeurs privés",
+            "text": "Des véhicules confortables et un chauffeur local de confiance pour votre itinéraire.",
+            "routeKey": "privateDrivers",
+            "linkLabel": "Découvrir le service",
+            "image": "@img:Driver",
+            "imageAlt": "Chauffeur privé aidant des voyageurs au Maroc"
+          },
+          {
+            "icon": "Compass",
+            "category": "Circuits de plusieurs jours",
+            "title": "Circuits privés",
+            "text": "Des voyages de plusieurs jours flexibles, conçus selon vos dates et vos envies.",
+            "routeKey": "privateTours",
+            "linkLabel": "Voir les circuits privés",
+            "image": "@img:couple",
+            "imageAlt": "Voyageurs lors d’un circuit privé au Maroc"
+          },
+          {
+            "icon": "Mountain",
+            "category": "Expériences",
+            "title": "Excursions à la journée",
+            "text": "Découvrez davantage le Maroc depuis Marrakech, Fès, Casablanca et au-delà.",
+            "routeKey": "dayTrips",
+            "linkLabel": "Voir les excursions",
+            "image": "@img:aitBenhaddouVillage",
+            "imageAlt": "Excursion à la journée à Aït Ben Haddou"
+          }
+        ]
+      },
+      {
         "id": "popular-tours",
         "type": "popularTours",
         "hidden": false,
         "eyebrow": "Les voyages les plus appréciés",
-        "title": "Circuits populaires au Maroc",
         "ctaLabel": "Voir tous les circuits",
         "featuredCount": 3
       },
