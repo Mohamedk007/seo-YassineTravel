@@ -1,7 +1,36 @@
 import { IMG } from '../images';
-import { ROUTE_PATHS } from '@/data/route-config';
+import { getRoutePaths } from '@/data/route-config';
+
+const ROUTE_PATHS = getRoutePaths('en');
 
 export const BLOG_PAGE_POSTS = [
+	{
+		id: 'morocco-airport-transfer-arrival-guide',
+		slug: 'morocco-airport-transfer-arrival-guide',
+		image: IMG.rak,
+		title: 'Morocco airport transfers: what to expect when you arrive',
+		category: 'Travel Planning',
+		summary: 'A practical arrival guide covering pickup, flight tracking, vehicles, timing and the best transfer option for your Morocco itinerary.',
+		quickAnswer: 'A private Morocco airport transfer normally includes a driver waiting in the arrivals hall, flight tracking if your arrival changes, an air-conditioned vehicle and direct drop-off at your hotel or riad. Book the transfer around your flight number and accommodation address, then confirm the pickup instructions before you travel.',
+		datePublished: '2026-12-29',
+		dateModified: '2026-12-29',
+		readTime: '7 min read',
+		author: { name: 'Youssef El Amrani', role: 'Transport Operations Lead, Yassine Travel' },
+		content: [
+			{ paragraphs: ['Arriving in Morocco should feel exciting, not like a negotiation over taxis after a long flight. A pre-booked private airport transfer gives you a named driver, a clear meeting point and a direct route to your accommodation. This guide explains what to prepare and what happens from landing to hotel check-in.'] },
+			{ heading: 'What is included in a private airport transfer', paragraphs: ['Your driver receives the flight details and waits for you after baggage claim, including when the flight is delayed. The service normally includes meet-and-greet, luggage assistance, an air-conditioned vehicle and a fixed quote agreed before travel. The exact vehicle depends on your party size and luggage.'] },
+			{ heading: 'What information should you provide', paragraphs: ['Send the airline, flight number, arrival date, passenger count, luggage requirements and the full name and address of your hotel or riad. A riad inside a medina may require a nearby drop-off point and a short assisted walk, so the accommodation address matters more than a generic city name.'] },
+			{ heading: 'Which Moroccan airport transfer do you need', paragraphs: ['Marrakech Menara Airport is the most common arrival point for Marrakech, the Atlas Mountains and Agafay. Casablanca Mohammed V works well for Casablanca, Rabat and longer northbound itineraries. Agadir, Fes, Tangier and Rabat airports each suit different routes, and a private driver can connect the airport to a second city when that is more practical than changing vehicles.'] },
+			{ heading: 'How early should you book', paragraphs: ['Reserve as soon as your flights and accommodation are confirmed, especially for late-night arrivals, family groups and peak periods. Last-minute requests may still be possible, but advance booking gives the operations team time to verify the address, assign the right vehicle and send clear arrival instructions.'] },
+			{ heading: 'Your arrival checklist', paragraphs: ['Keep the transfer confirmation accessible offline, check that the flight number is correct, save the emergency WhatsApp contact and tell the driver if you need a child seat or extra luggage space. If your flight changes, update the operator rather than booking a second transfer.'] },
+		],
+		internalLinks: [
+			{ label: 'Morocco Airport Transfers', description: 'Compare private airport pickup options across Marrakech, Casablanca, Agadir, Fes, Tangier and Rabat.', to: ROUTE_PATHS.airportTransfers },
+			{ label: 'Marrakech Airport Transfer', description: 'Arrange a direct private ride from Menara Airport to your hotel, riad or onward destination.', to: `${ROUTE_PATHS.airportTransferDetail.replace(':slug', 'marrakech-rak')}` },
+			{ label: 'Private Drivers in Morocco', description: 'Continue your trip with a trusted driver for intercity travel and day trips.', to: ROUTE_PATHS.privateDrivers },
+			{ label: 'Marrakech Destination Guide', description: 'Plan what to see after your arrival in the Red City.', to: `${ROUTE_PATHS.destinationDetail.replace(':slug', 'marrakech')}` },
+		],
+	},
 	{
 		id: 'luxury-sahara-desert-night',
 		destinationId: 'merzouga-sahara',

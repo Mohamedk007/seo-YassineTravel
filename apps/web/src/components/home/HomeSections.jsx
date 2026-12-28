@@ -224,6 +224,38 @@ function CoreServicesSection({ section: s, lang, routes }) {
   );
 }
 
+function DestinationExplorerSection({ section: s, lang, routes }) {
+  const destinations = list(s.destinations);
+  return (
+    <section className="border-y border-border bg-secondary/45 py-16" aria-labelledby="home-destination-explorer-title">
+      <div className="mx-auto max-w-[90rem] px-5 lg:px-8">
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            {s.eyebrow ? <Eyebrow>{s.eyebrow}</Eyebrow> : null}
+            <h2 id="home-destination-explorer-title" className="mt-3 font-display text-4xl font-semibold md:text-5xl">{s.title}</h2>
+            {s.description ? <p className="mt-4 text-muted-foreground">{s.description}</p> : null}
+          </div>
+          <Link to={routes.destinations} className="inline-flex shrink-0 items-center gap-2 font-semibold text-primary hover:gap-3 transition-all">
+            {s.hubLabel} <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+        <nav className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label={s.title}>
+          {destinations.map((destination) => (
+            <Link
+              key={destination.slug}
+              to={routes.destinationDetail.replace(':slug', destination.slug)}
+              className="group flex items-center justify-between rounded-xl bg-card px-4 py-4 font-medium shadow-sm ring-1 ring-border transition hover:-translate-y-0.5 hover:text-primary hover:shadow-md"
+            >
+              <span>{destination.name}</span>
+              <ArrowRight className="h-4 w-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-primary" />
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </section>
+  );
+}
+
 function PopularToursSection({ section: s, tours, routes }) {
   return (
     <section className="bg-zellige py-20">
@@ -578,6 +610,7 @@ export const HOME_SECTION_COMPONENTS = {
   awardsStrip: AwardsStripSection,
   trustSummary: TrustSummarySection,
   coreServices: CoreServicesSection,
+  destinationExplorer: DestinationExplorerSection,
   popularTours: PopularToursSection,
   luxury: LuxurySection,
   whyChooseUs: WhyChooseUsSection,

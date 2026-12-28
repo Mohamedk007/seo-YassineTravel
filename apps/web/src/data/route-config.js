@@ -7,19 +7,15 @@ export function getRoutePaths(lang = DEFAULT_LANGUAGE) {
 	return getRoutePathTable(lang);
 }
 
-// Builds a path for `routeKey` in `lang`, substituting `:slug` with params.slug
-// when present (the localized slug for that piece of content).
+// Builds a path for `routeKey` in `lang`, substituting `:slug` with params.slug.
 export function getPath(routeKey, lang = DEFAULT_LANGUAGE, params = {}) {
 	const pattern = getRoutePaths(lang)[routeKey];
 	if (!pattern) return '/';
 	return params.slug ? pattern.replace(':slug', params.slug) : pattern;
 }
 
-// Kept for call sites that haven't been made locale-aware yet; always English.
 export const ROUTE_PATHS = ROUTE_PATHS_BY_LANG[DEFAULT_LANGUAGE];
 
-// `labelKey` points into src/i18n/locales/{lang}/common.json; `label` is the
-// English fallback used until every string has a matching translation key.
 export function getTourRouteLinks(lang = DEFAULT_LANGUAGE) {
 	const P = getRoutePaths(lang);
 	return [
@@ -43,6 +39,18 @@ export function getServiceRouteLinks(lang = DEFAULT_LANGUAGE) {
 	];
 }
 
+export function getDestinationRouteLinks(lang = DEFAULT_LANGUAGE) {
+	const P = getRoutePaths(lang);
+	const labels = lang === 'fr'
+		? ['Marrakech', 'Merzouga Sahara', 'Fès', 'Chefchaouen', 'Aït Benhaddou', 'Montagnes de l’Atlas', 'Essaouira', 'Désert d’Agafay']
+		: ['Marrakech', 'Merzouga Sahara', 'Fes', 'Chefchaouen', 'Ait Benhaddou', 'Atlas Mountains', 'Essaouira', 'Agafay Desert'];
+	const slugs = ['marrakech', 'merzouga-sahara', 'fes', 'chefchaouen', 'ait-benhaddou', 'atlas-mountains', 'essaouira', 'agafay-desert'];
+	return [
+		{ label: lang === 'fr' ? 'Toutes les destinations' : 'All destinations', labelKey: 'nav.allDestinations', to: P.destinations },
+		...slugs.map((slug, index) => ({ label: labels[index], to: P.destinationDetail.replace(':slug', slug) })),
+	];
+}
+
 export function getMoreRouteLinks(lang = DEFAULT_LANGUAGE) {
 	const P = getRoutePaths(lang);
 	return [
@@ -61,14 +69,14 @@ export function getNav(lang = DEFAULT_LANGUAGE) {
 		{ label: 'About', labelKey: 'nav.about', to: P.about },
 		{ label: 'Tours', labelKey: 'nav.tours', to: P.tours, children: getTourRouteLinks(lang) },
 		{ label: 'Services', labelKey: 'nav.services', to: P.airportTransfers, children: getServiceRouteLinks(lang) },
-		{ label: 'Destinations', labelKey: 'nav.destinations', to: P.destinations },
+		{ label: 'Destinations', labelKey: 'nav.destinations', to: P.destinations, children: getDestinationRouteLinks(lang) },
 		{ label: 'More', labelKey: 'nav.more', to: P.blog, children: getMoreRouteLinks(lang) },
 		{ label: 'Contact', labelKey: 'nav.contact', to: P.contact },
 	];
 }
 
-// Kept for call sites that haven't been made locale-aware yet; always English.
 export const NAV = getNav(DEFAULT_LANGUAGE);
 export const TOUR_ROUTE_LINKS = getTourRouteLinks(DEFAULT_LANGUAGE);
 export const SERVICE_ROUTE_LINKS = getServiceRouteLinks(DEFAULT_LANGUAGE);
+export const DESTINATION_ROUTE_LINKS = getDestinationRouteLinks(DEFAULT_LANGUAGE);
 export const MORE_ROUTE_LINKS = getMoreRouteLinks(DEFAULT_LANGUAGE);

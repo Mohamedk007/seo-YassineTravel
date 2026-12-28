@@ -34,6 +34,24 @@ export const HOME_SECTIONS = [
 			{ icon: 'Mountain', category: 'Experiences', title: 'Day trips', text: 'See more of Morocco from Marrakech, Fes, Casablanca and beyond.', routeKey: 'dayTrips', linkLabel: 'See day trips', image: IMG.aitBenhaddouVillage, imageAlt: 'Ait Ben Haddou day trip in Morocco' },
 		],
 	},
+	{
+		id: 'airport-transfer-guide', type: 'richText', hidden: false,
+		eyebrow: 'Arrive with confidence', title: 'Airport transfers in Morocco, made simple',
+		paragraphs: ['Book a private airport transfer with meet-and-greet service, flight tracking, an air-conditioned vehicle and a professional driver. We serve Marrakech, Casablanca, Agadir, Fes, Tangier and Rabat, with clear pickup instructions before you land.'],
+		ctaLabel: 'See airport transfer options', ctaLink: '/airport-transfers',
+	},
+	{
+		id: 'destination-explorer', type: 'destinationExplorer', hidden: false,
+		eyebrow: 'Plan by place', title: 'Explore Morocco by destination',
+		description: 'Start with the places that fit your trip, then connect them to private tours, day trips and airport transfers.',
+		hubLabel: 'View all destinations',
+		destinations: [
+			{ name: 'Marrakech', slug: 'marrakech' }, { name: 'Merzouga Sahara', slug: 'merzouga-sahara' },
+			{ name: 'Fes', slug: 'fes' }, { name: 'Chefchaouen', slug: 'chefchaouen' },
+			{ name: 'Ait Benhaddou', slug: 'ait-benhaddou' }, { name: 'Atlas Mountains', slug: 'atlas-mountains' },
+			{ name: 'Essaouira', slug: 'essaouira' }, { name: 'Agafay Desert', slug: 'agafay-desert' },
+		],
+	},
 	{ id: 'awards-strip', type: 'awardsStrip', hidden: false },
 	{ id: 'popular-tours', type: 'popularTours', hidden: false, eyebrow: 'Most Loved Journeys', title: 'Popular Morocco tours', ctaLabel: 'View all tours', featuredCount: 3 },
 	{

@@ -5,6 +5,33 @@ const ROUTE_PATHS = getRoutePaths('fr');
 
 export const BLOG_PAGE_POSTS = [
 	{
+		id: 'morocco-airport-transfer-arrival-guide',
+		slug: 'guide-transfert-aeroport-maroc-arrivee',
+		image: IMG.rak,
+		title: 'Transfert aéroport au Maroc : que prévoir à votre arrivée',
+		category: 'Préparer son voyage',
+		summary: 'Un guide pratique sur la prise en charge, le suivi des vols, les véhicules, les horaires et le transfert adapté à votre itinéraire au Maroc.',
+		quickAnswer: 'Un transfert aéroport privé au Maroc comprend généralement un chauffeur qui vous attend dans le hall des arrivées, le suivi du vol en cas de changement, un véhicule climatisé et la dépose directe à votre hôtel ou riad. Réservez avec votre numéro de vol et l’adresse complète de l’hébergement, puis confirmez les instructions avant le départ.',
+		datePublished: '2026-12-29',
+		dateModified: '2026-12-29',
+		readTime: 'Lecture 7 min',
+		author: { name: 'Youssef El Amrani', role: 'Responsable des opérations transport, Yassine Travel' },
+		content: [
+			{ paragraphs: ['Votre arrivée au Maroc doit commencer par l’émerveillement, pas par une négociation de taxi après un long vol. Un transfert privé réservé à l’avance vous garantit un chauffeur identifié, un point de rendez-vous clair et un trajet direct jusqu’à votre hébergement. Voici ce qu’il faut préparer et ce qui se passe de l’atterrissage à l’arrivée au riad.'] },
+			{ heading: 'Que comprend un transfert aéroport privé', paragraphs: ['Votre chauffeur reçoit les détails du vol et vous attend après la récupération des bagages, y compris si l’arrivée est retardée. Le service comprend généralement l’accueil personnalisé, l’aide avec les bagages, un véhicule climatisé et un tarif fixe confirmé avant le voyage. Le véhicule exact dépend du nombre de voyageurs et des bagages.'] },
+			{ heading: 'Quelles informations transmettre', paragraphs: ['Indiquez la compagnie, le numéro de vol, la date d’arrivée, le nombre de passagers, les besoins en bagages et le nom et l’adresse complète de l’hôtel ou du riad. Un riad dans la médina peut nécessiter un point de dépose proche et quelques minutes de marche accompagnée : l’adresse complète est donc indispensable.'] },
+			{ heading: 'Quel transfert choisir au Maroc', paragraphs: ['L’aéroport Marrakech-Menara convient à Marrakech, aux montagnes de l’Atlas et à Agafay. Mohammed V à Casablanca est pratique pour Casablanca, Rabat et les itinéraires vers le nord. Agadir, Fès, Tanger et Rabat répondent à des itinéraires différents, et un chauffeur privé peut relier l’aéroport à une autre ville sans changer de véhicule.'] },
+			{ heading: 'Quand réserver', paragraphs: ['Réservez dès que vos vols et votre hébergement sont confirmés, surtout pour une arrivée tardive, un voyage en famille ou une période de forte demande. Une demande de dernière minute reste parfois possible, mais l’anticipation permet de vérifier l’adresse, d’affecter le bon véhicule et d’envoyer les consignes d’arrivée.'] },
+			{ heading: 'Checklist avant l’atterrissage', paragraphs: ['Gardez la confirmation du transfert accessible hors ligne, vérifiez le numéro de vol, enregistrez le contact WhatsApp d’urgence et précisez si vous avez besoin d’un siège enfant ou d’espace supplémentaire. Si votre vol change, prévenez l’opérateur au lieu de réserver un second transfert.'] },
+		],
+		internalLinks: [
+			{ label: 'Transferts aéroport au Maroc', description: 'Comparez les options de prise en charge privée à Marrakech, Casablanca, Agadir, Fès, Tanger et Rabat.', to: ROUTE_PATHS.airportTransfers },
+			{ label: 'Transfert depuis l’aéroport de Marrakech', description: 'Organisez un trajet privé depuis Menara vers votre hôtel, riad ou prochaine destination.', to: `${ROUTE_PATHS.airportTransferDetail.replace(':slug', 'marrakech-rak')}` },
+			{ label: 'Chauffeurs privés au Maroc', description: 'Poursuivez votre voyage avec un chauffeur de confiance pour les trajets interurbains et excursions.', to: ROUTE_PATHS.privateDrivers },
+			{ label: 'Guide de Marrakech', description: 'Préparez vos premières visites dans la Ville Rouge après votre arrivée.', to: `${ROUTE_PATHS.destinationDetail.replace(':slug', 'marrakech')}` },
+		],
+	},
+	{
 		id: 'luxury-sahara-desert-night',
 		destinationId: 'merzouga-sahara',
 		slug: 'guide-ultime-nuit-de-luxe-desert-sahara',

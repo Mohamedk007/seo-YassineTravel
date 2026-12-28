@@ -29,6 +29,21 @@ export const HOME_SECTIONS = [
 			{ icon: 'Mountain', category: 'Expériences', title: 'Excursions à la journée', text: 'Découvrez davantage le Maroc depuis Marrakech, Fès, Casablanca et au-delà.', routeKey: 'dayTrips', linkLabel: 'Voir les excursions', image: IMG.aitBenhaddouVillage, imageAlt: 'Excursion à la journée à Aït Ben Haddou' },
 		],
 	},
+	{
+		id: 'airport-transfer-guide', type: 'richText', hidden: false,
+		eyebrow: 'Arrivez en toute sérénité', title: 'Transferts aéroport au Maroc, en toute simplicité',
+		paragraphs: ['Réservez un transfert aéroport privé avec accueil personnalisé, suivi du vol, véhicule climatisé et chauffeur professionnel. Nous desservons Marrakech, Casablanca, Agadir, Fès, Tanger et Rabat, avec des instructions de prise en charge claires avant votre arrivée.'],
+		ctaLabel: 'Voir les options de transfert', ctaLink: '/transferts-aeroport',
+	},
+	{
+		id: 'destination-explorer', type: 'destinationExplorer', hidden: false,
+		eyebrow: 'Planifiez par destination', title: 'Explorez le Maroc selon vos envies',
+		description: 'Commencez par les destinations adaptées à votre voyage, puis reliez-les à nos circuits privés, excursions et transferts aéroport.', hubLabel: 'Voir toutes les destinations',
+		destinations: [
+			{ name: 'Marrakech', slug: 'marrakech' }, { name: 'Merzouga Sahara', slug: 'merzouga-sahara' }, { name: 'Fès', slug: 'fes' }, { name: 'Chefchaouen', slug: 'chefchaouen' },
+			{ name: 'Aït Benhaddou', slug: 'ait-benhaddou' }, { name: 'Montagnes de l’Atlas', slug: 'atlas-mountains' }, { name: 'Essaouira', slug: 'essaouira' }, { name: 'Désert d’Agafay', slug: 'agafay-desert' },
+		],
+	},
 	{ id: 'awards-strip', type: 'awardsStrip', hidden: false },
 	{ id: 'popular-tours', type: 'popularTours', hidden: false, eyebrow: 'Les voyages les plus appréciés', title: 'Circuits populaires au Maroc', ctaLabel: 'Voir tous les circuits', featuredCount: 3 },
 	{
@@ -48,15 +63,9 @@ export const HOME_SECTIONS = [
 		stats: [{ value: '18+', label: 'Années d\'expérience' }, { value: '12k+', label: 'Voyageurs satisfaits' }, { value: '5,0', label: 'Note moyenne' }], quoteText: 'On s\'est senti comme en famille dès le deuxième jour.', quoteAuthor: 'Sarah, États-Unis', image: IMG.guide, imageAlt: '',
 	},
 	{ id: 'testimonials', type: 'testimonials', hidden: false, eyebrow: 'Histoires de vrais voyageurs', title: 'Adoré par les voyageurs du monde entier', featuredCount: 6 },
-	{
-		id: 'booking-process', type: 'bookingProcess', hidden: false, eyebrow: 'Comment ça marche', title: 'Réserver en toute simplicité',
-		steps: [
-			{ number: '01', title: 'Partagez votre rêve', text: 'Indiquez-nous vos dates, centres d\'intérêt et budget via le formulaire ou WhatsApp.' },
-			{ number: '02', title: 'Recevez un plan sur mesure', text: 'Recevez un itinéraire personnalisé et un devis transparent sous 24 heures.' },
-			{ number: '03', title: 'Affinons ensemble', text: 'Nous ajustons chaque détail jusqu\'à ce que votre voyage soit parfait.' },
-			{ number: '04', title: 'Voyagez l\'esprit tranquille', text: 'Profitez d\'un accueil chaleureux et d\'une assistance conciergerie complète tout au long du séjour.' },
-		],
-	},
+	{ id: 'booking-process', type: 'bookingProcess', hidden: false, eyebrow: 'Comment ça marche', title: 'Réserver en toute simplicité', steps: [
+		{ number: '01', title: 'Partagez votre rêve', text: 'Indiquez-nous vos dates, centres d\'intérêt et budget via le formulaire ou WhatsApp.' }, { number: '02', title: 'Recevez un plan sur mesure', text: 'Recevez un itinéraire personnalisé et un devis transparent sous 24 heures.' }, { number: '03', title: 'Affinons ensemble', text: 'Nous ajustons chaque détail jusqu\'à ce que votre voyage soit parfait.' }, { number: '04', title: 'Voyagez l\'esprit tranquille', text: 'Profitez d\'un accueil chaleureux et d\'une assistance conciergerie complète tout au long du séjour.' },
+	] },
 	{ id: 'contact-banner', type: 'contactBanner', hidden: false, title: 'Parlez à un vrai expert du Maroc dès maintenant', description: 'Une question ou envie de bloquer vos dates ? Écrivez-nous sur WhatsApp — nous répondons généralement en moins d\'une heure, 7 jours sur 7.', primaryCtaLabel: 'Discuter sur WhatsApp', showMap: true },
 	{ id: 'lead-capture', type: 'leadCapture', hidden: false, eyebrow: 'Commencez à planifier', title: 'Votre voyage sur mesure au Maroc commence ici', description: 'Parlez-nous un peu de votre voyage de rêve et nos concepteurs locaux créeront un itinéraire personnalisé et sans engagement — entièrement gratuit.', points: ['Réponse sous 24 heures', 'Tarification transparente tout compris', 'Dates flexibles et assistance complète'], image: IMG.riad, imageAlt: '' },
 	{ id: 'faq', type: 'faq', hidden: false, eyebrow: 'Bon à savoir', title: 'Questions fréquentes', ctaLabel: 'Voir toutes les FAQ' },
