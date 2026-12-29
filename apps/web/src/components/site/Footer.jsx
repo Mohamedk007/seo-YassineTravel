@@ -5,6 +5,7 @@ import { Facebook, Instagram, Mail, MapPin, MessageCircle, Phone, Star } from 'l
 import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getAwards } from '@/data/content';
 import { getFooterSections } from '@/data/footer';
+import { getRoutePaths } from '@/data/route-config';
 import { IMG } from '@/data/images';
 import { SITE_BRAND, SOCIAL_LINKS, getSiteCopy } from '@/data/site-config';
 import { useLocale } from '@/i18n/LocaleContext';
@@ -136,11 +137,15 @@ function NewsletterBand({ section }) {
 }
 
 function LegalBand({ section, lang }) {
+	const cookiesPath = getRoutePaths(lang).cookies;
 	return (
 		<div className="border-t border-white/10 py-5 text-center text-xs text-white/50">
 			© {new Date().getFullYear()} {SITE_BRAND.name}. {section.text}{' '}
 			<SmartLink href={lang === 'fr' ? '/conditions-generales' : '/terms'} className="text-gold underline underline-offset-4 hover:text-gold/80">
 				{lang === 'fr' ? 'Conditions générales' : 'Terms and conditions'}
+			</SmartLink>{' · '}
+			<SmartLink href={cookiesPath} className="text-gold underline underline-offset-4 hover:text-gold/80">
+				{lang === 'fr' ? 'Politique relative aux cookies' : 'Cookie policy'}
 			</SmartLink>{' · '}
 			<CookieSettingsLink className="text-gold underline underline-offset-4 hover:text-gold/80">
 				{lang === 'fr' ? 'Paramètres des cookies' : 'Cookie settings'}
