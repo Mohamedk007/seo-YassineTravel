@@ -8,7 +8,7 @@ const BlogArticlePage = React.lazy(() => import('@/pages/BlogArticlePage'));
 const DestinationPage = React.lazy(() => import('@/pages/DestinationPage'));
 const DestinationDetailPage = React.lazy(() => import('@/pages/DestinationDetailPage'));
 const NotFoundPage = React.lazy(() => import('@/pages/NotFoundPage'));
-import { getRoutePaths } from './data/route-config';
+import { getRoutePaths, CONTENT_PAGE_ROUTE_KEYS, SERVICE_PAGE_ROUTE_KEYS } from './data/route-config';
 import { useLocale } from '@/i18n/LocaleContext';
 const About = React.lazy(() => import('@/pages/ContentPages').then((mod) => ({ default: mod.About })));
 const Contact = React.lazy(() => import('@/pages/ContentPages').then((mod) => ({ default: mod.Contact })));
@@ -24,24 +24,10 @@ const TourDetail = React.lazy(() => import('@/pages/TourPage').then((mod) => ({ 
 const ToursListing = React.lazy(() => import('@/pages/TourPage').then((mod) => ({ default: mod.ToursListing })));
 import { TOUR_COLLECTIONS } from '@/data/tours/categories';
 
-const CONTENT_PAGE_ROUTES = [
-	{ routeKey: 'about', element: <About /> },
-	{ routeKey: 'destinations', element: <DestinationPage /> },
-	{ routeKey: 'blog', element: <BlogPage /> },
-	{ routeKey: 'travelGuide', element: <TravelGuide /> },
-	{ routeKey: 'reviews', element: <Reviews /> },
-	{ routeKey: 'gallery', element: <Gallery /> },
-	{ routeKey: 'faq', element: <Faq /> },
-	{ routeKey: 'contact', element: <Contact /> },
-	{ routeKey: 'terms', element: <Terms /> },
-	{ routeKey: 'cookies', element: <Cookies /> },
-];
-
-const SERVICE_PAGE_ROUTES = [
-	{ routeKey: 'customTours', element: <CustomTours /> },
-	{ routeKey: 'airportTransfers', element: <AirportTransferPage /> },
-	{ routeKey: 'privateDrivers', element: <PrivateDrivers /> },
-];
+const CONTENT_PAGE_COMPONENTS = { about: <About />, destinations: <DestinationPage />, blog: <BlogPage />, travelGuide: <TravelGuide />, reviews: <Reviews />, gallery: <Gallery />, faq: <Faq />, contact: <Contact />, terms: <Terms />, cookies: <Cookies /> };
+const CONTENT_PAGE_ROUTES = CONTENT_PAGE_ROUTE_KEYS.map((routeKey) => ({ routeKey, element: CONTENT_PAGE_COMPONENTS[routeKey] }));
+const SERVICE_PAGE_COMPONENTS = { customTours: <CustomTours />, airportTransfers: <AirportTransferPage />, privateDrivers: <PrivateDrivers /> };
+const SERVICE_PAGE_ROUTES = SERVICE_PAGE_ROUTE_KEYS.map((routeKey) => ({ routeKey, element: SERVICE_PAGE_COMPONENTS[routeKey] }));
 
 export function AppRoutes() {
 	const lang = useLocale();

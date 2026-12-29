@@ -31,5 +31,12 @@ registerContent('contact', CONTACT);
 export const waLink = (msg = "Hello! I'd like to plan a Morocco trip.") =>
 	`https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(msg)}`;
 
+export function getWhatsAppPageMessage(pathname = '/', lang = 'en') {
+	const page = pathname || '/';
+	return lang === 'fr'
+		? `Bonjour ! Je souhaite préparer un voyage au Maroc. Je vous contacte depuis la page ${page}.`
+		: `Hello! I'd like to plan a Morocco trip. I'm contacting you from the ${page} page.`;
+}
+
 // Kept for backward compatibility; prefer CONTACT.mapEmbedUrl, which reflects admin edits.
 export const GOOGLE_BUSINESS_MAP_EMBED_URL = CONTACT.mapEmbedUrl;

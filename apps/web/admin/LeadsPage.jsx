@@ -14,6 +14,12 @@ function date(value) {
   return new Date(value).toLocaleString();
 }
 
+function requestLabel(lead) {
+  if (lead.source === 'whatsapp_click') return 'WhatsApp click';
+  if (lead.source === 'airport_transfer') return `${lead.airportCode || 'Airport'} → ${lead.dropoff || '—'}`;
+  return 'Quote inquiry';
+}
+
 export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, initialPublicId = '' }) {
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -206,7 +212,7 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
             <button className="adm-btn adm-btn-small adm-btn-danger" type="button" onClick={() => archiveSelected()}>Archiver</button>
           </SelectionToolbar>
           {data.leads.length === 0 ? <p className="adm-muted adm-pad">No leads match these filters.</p> : <table className="adm-table adm-lead-table"><thead><tr><th className="adm-select-col"><SelectionCheckbox checked={data.leads.length > 0 && data.leads.every((lead) => selectedIds.has(lead.publicId))} onChange={toggleAll} label="Sélectionner toutes les demandes" /></th><th>Received</th><th>Customer</th><th>Request</th><th>Status</th><th className="adm-actions-col">Actions</th></tr></thead><tbody>
-            {data.leads.map((lead) => <tr key={lead.publicId} className={selected?.lead.publicId === lead.publicId ? 'is-selected' : ''} onClick={() => open(lead)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(lead.publicId)} onChange={() => toggleSelected(lead.publicId)} label={`Sélectionner ${lead.fullName}`} /></td><td>{date(lead.createdAt)}</td><td><strong>{lead.fullName}</strong><br /><span className="adm-muted">{lead.email || lead.phone || 'No contact'}</span></td><td>{lead.source === 'airport_transfer' ? `${lead.airportCode || 'Airport'} → ${lead.dropoff || '—'}` : 'Quote inquiry'}</td><td><span className={`adm-status adm-status-${lead.status}`}>{STATUS_LABELS[lead.status] || lead.status}</span></td><td className="adm-actions-col"><RowActions onEdit={() => open(lead, true)} onDelete={() => archiveSelected([lead.publicId])} canDelete disabledReason="Archiver la demande" /></td></tr>)}
+            {data.leads.map((lead) => <tr key={lead.publicId} className={selected?.lead.publicId === lead.publicId ? 'is-selected' : ''} onClick={() => open(lead)}><td className="adm-select-col"><SelectionCheckbox checked={selectedIds.has(lead.publicId)} onChange={() => toggleSelected(lead.publicId)} label={`Sélectionner ${lead.fullName}`} /></td><td>{date(lead.createdAt)}</td><td><strong>{lead.fullName}</strong><br /><span className="adm-muted">{lead.email || lead.phone || 'No contact'}</span></td><td>{requestLabel(lead)}</td><td><span className={`adm-status adm-status-${lead.status}`}>{STATUS_LABELS[lead.status] || lead.status}</span></td><td className="adm-actions-col"><RowActions onEdit={() => open(lead, true)} onDelete={() => archiveSelected([lead.publicId])} canDelete disabledReason="Archiver la demande" /></td></tr>)}
           </tbody></table>}
           <div className="adm-pagination"><button className="adm-btn adm-btn-small" disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span className="adm-muted">Page {filters.page} of {totalPages}</span><button className="adm-btn adm-btn-small" disabled={filters.page >= totalPages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>
         </div>

@@ -1215,6 +1215,7 @@ export function AdminApp() {
 	const [view, setView] = useState({ type: 'dashboard' });
 	const [toast, setToast] = useState('');
 	const [picker, setPicker] = useState(null);
+	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const dirtyRef = useRef(false);
 	const toastTimer = useRef(null);
 
@@ -1263,10 +1264,19 @@ export function AdminApp() {
 		return () => window.removeEventListener('beforeunload', beforeUnload);
 	}, []);
 
+	useEffect(() => {
+		const closeOnEscape = (event) => {
+			if (event.key === 'Escape') setMobileNavOpen(false);
+		};
+		window.addEventListener('keydown', closeOnEscape);
+		return () => window.removeEventListener('keydown', closeOnEscape);
+	}, []);
+
 	const navigate = (next) => {
 		if (dirtyRef.current && !window.confirm('You have unsaved changes. Leave this page and lose them?')) return;
 		dirtyRef.current = false;
 		setView(next);
+		setMobileNavOpen(false);
 		window.scrollTo(0, 0);
 	};
 
@@ -1297,10 +1307,14 @@ export function AdminApp() {
 	return (
 		<EditorContext.Provider value={editorContext}>
 			<div className="adm-shell">
-				<aside className="adm-sidebar">
-					<div className="adm-brand">
-						Yassine <span>Travel</span>
-						<small>Admin</small>
+				<button className={`adm-mobile-backdrop${mobileNavOpen ? ' is-visible' : ''}`} type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} />
+				<aside className={`adm-sidebar${mobileNavOpen ? ' is-mobile-open' : ''}`} id="admin-navigation">
+					<div className="adm-brand-row">
+						<div className="adm-brand">
+							Yassine <span>Travel</span>
+							<small>Admin</small>
+						</div>
+						<button className="adm-mobile-close" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)}>×</button>
 					</div>
 						<nav>
 							<div className="adm-nav-section">
@@ -1347,6 +1361,7 @@ export function AdminApp() {
 				</aside>
 
 					<main className="adm-main">
+					<div className="adm-mobile-topbar"><button className="adm-menu-toggle" type="button" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={() => setMobileNavOpen(true)}><span aria-hidden="true">☰</span><span>Menu</span></button><span className="adm-mobile-title">Yassine Travel <strong>Admin</strong></span></div>
 						{!index && view.type !== 'calendar' && view.type !== 'bookings' ? <p className="adm-muted adm-pad">Loading...</p> : null}
 						{index && view.type === 'dashboard' ? <TodayPage session={session} navigate={navigate} /> : null}
 							{index && view.type === 'content' ? (
@@ -1374,7 +1389,7 @@ export function AdminApp() {
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
 					</main>
-			</div>
+				</div>
 
 			{picker ? (
 				<ImagePicker

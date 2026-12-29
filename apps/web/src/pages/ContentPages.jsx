@@ -1,12 +1,12 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Compass, MessageCircle, Phone, Quote } from 'lucide-react';
 import { LeadForm } from '@/components/site/LeadForm';
 import { Reveal } from '@/components/site/Reveal';
 import { Stars } from '@/components/site/Typography';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { CONTACT, waLink } from '@/data/contact';
+import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getFaqs, getReviews } from '@/data/content';
 import { getDestinationHighlights, getDestinations } from '@/data/destinations';
 import { IMG, getImageAlt, getImageAttrs } from '@/data/images';
@@ -88,7 +88,7 @@ export function Destinations() {
 				<div className="grid gap-6 md:grid-cols-3">
 					{DESTINATIONS.map((destination, index) => (
 						<Reveal key={destination.name} delay={(index % 3) * 80} className="group relative overflow-hidden rounded-2xl">
-							<Link to={getPath('destinationDetail', lang, { slug: destination.slug })}>
+							<Link to={getPath('destinationDetail', lang, { slug: destination.slug })} className="relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" aria-label={destination.name}>
 								<img
 									src={destination.image}
 									{...getImageAttrs(destination.image, lang, destination.name)}
@@ -97,8 +97,8 @@ export function Destinations() {
 									decoding="async"
 								/>
 							</Link>
-							<div className="hero-gradient absolute inset-0" />
-							<div className="absolute bottom-0 p-6 text-white">
+							<div className="hero-gradient pointer-events-none absolute inset-0" />
+							<div className="pointer-events-none absolute bottom-0 p-6 text-white">
 								<h3 className="font-display text-2xl font-semibold">{destination.name}</h3>
 								<p className="mt-1 text-sm text-white/80">{destination.summary}</p>
 							</div>
@@ -331,6 +331,8 @@ const CONTACT_COPY = {
 
 export function Contact() {
 	const lang = useLocale();
+	const location = useLocation();
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
 	const CONTACT_PAGE = getEditorialPage('CONTACT_PAGE', lang);
 	const copy = CONTACT_COPY[lang] || CONTACT_COPY.en;
 	return (
@@ -352,7 +354,7 @@ export function Contact() {
 							<Phone className="h-6 w-6 text-primary" />
 							<div><div className="font-semibold">{copy.callUs}</div><div className="text-sm text-muted-foreground">{CONTACT.phone}</div></div>
 						</a>
-						<a href={waLink()} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-xl border border-border bg-card p-5 transition hover:shadow-md">
+						<a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-xl border border-border bg-card p-5 transition hover:shadow-md">
 							<MessageCircle className="h-6 w-6 text-[#25D366]" />
 							<div><div className="font-semibold">WhatsApp</div><div className="text-sm text-muted-foreground">{CONTACT_PAGE.whatsAppLabel}</div></div>
 						</a>

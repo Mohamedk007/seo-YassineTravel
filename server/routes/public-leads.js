@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { isDatabaseConfigured } from '../db.js';
 import { consumeRateLimit } from '../modules/rate-limit.js';
-import { createLead, createNewsletterSubscription, createTransfer, validateLead, validateNewsletter, validateTransfer } from '../modules/leads.js';
+import { createLead, createNewsletterSubscription, createTransfer, createWhatsAppClick, validateLead, validateNewsletter, validateTransfer } from '../modules/leads.js';
 
 const fallbackAttempts = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
@@ -70,6 +70,19 @@ export function mountPublicLeadRoutes(app) {
       }
     }
     next();
+  });
+
+  router.post('/whatsapp-clicks', async (req, res) => {
+    const locale = req.body?.locale === 'fr' ? 'fr' : 'en';
+    const landingPath = typeof req.body?.landingPath === 'string' ? req.body.landingPath.slice(0, 500) : null;
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 10000) || null : null;
+    try {
+      const result = await createWhatsAppClick({ locale, landingPath, message, referrer: req.get('referer') || null });
+      res.status(201).json({ ok: true, reference: result.reference, enquiryId: result.publicId });
+    } catch (error) {
+      console.error('[public-lead] WhatsApp click failed', { code: error.code });
+      res.status(503).json({ error: 'WhatsApp contact tracking is temporarily unavailable.' });
+    }
   });
 
   router.post('/inquiries', async (req, res) => {

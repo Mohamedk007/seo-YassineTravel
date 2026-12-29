@@ -110,6 +110,22 @@ async function createRequestOnConnection(connection, value, { source, idempotenc
 }
 
 export async function createLead(value, options) { return withTransaction((connection) => createRequestOnConnection(connection, value, { ...options, source: options.source || 'quote' })); }
+
+export async function createWhatsAppClick({ locale = 'en', landingPath = null, message = null, referrer = null }) {
+  return withTransaction(async (connection) => {
+    const reference = await nextEnquiryReference(connection);
+    const leadPublicId = publicId();
+    const requestMessage = typeof message === 'string' ? message.trim().slice(0, MAX.message) || null : null;
+    const metadata = {
+      channel: 'whatsapp',
+      event: 'click',
+    };
+    const [result] = await connection.execute(`INSERT INTO leads (public_id, enquiry_reference, customer_id, source, locale, full_name, email, phone, requested_dates, passengers, message, landing_path, referrer, metadata_json, consent_at, dedupe_key) VALUES (?, ?, NULL, 'whatsapp_click', ?, 'WhatsApp contact click', NULL, NULL, NULL, NULL, ?, ?, ?, ?, NULL, NULL)`, [leadPublicId, reference, locale === 'fr' ? 'fr' : 'en', requestMessage, typeof landingPath === 'string' ? landingPath.slice(0, 500) : null, typeof referrer === 'string' ? referrer.slice(0, 500) : null, JSON.stringify(metadata)]);
+    await connection.execute('INSERT INTO lead_events (lead_id, event_type, to_status, actor) VALUES (?, ?, ?, ?)', [result.insertId, 'created', 'new', 'public']);
+    return { publicId: leadPublicId, reference };
+  });
+}
+
 export async function createTransfer(value, { idempotencyKey }) {
   return withTransaction(async (connection) => {
     const result = await createRequestOnConnection(connection, value, { source: 'airport_transfer', idempotencyKey });

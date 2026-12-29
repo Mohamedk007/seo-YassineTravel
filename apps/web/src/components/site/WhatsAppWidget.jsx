@@ -1,6 +1,7 @@
 import React from 'react';
+import { useLocation } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
-import { waLink } from '@/data/contact';
+import { getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { useLocale } from '@/i18n/LocaleContext';
 
 const LABEL = { en: 'Chat with us', fr: 'Discutez avec nous' };
@@ -12,9 +13,11 @@ const ARIA_LABEL = { en: 'Chat on WhatsApp', fr: 'Discuter sur WhatsApp' };
 // there's no bottom bar there, so this widget stays the only floating CTA.
 export function WhatsAppWidget({ hiddenOnMobile = false }) {
 	const lang = useLocale();
+	const location = useLocation();
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
 	return (
 		<a
-			href={waLink()}
+				href={waLink(whatsappMessage)}
 			target="_blank"
 			rel="noreferrer"
 			className={`fixed bottom-5 right-5 z-40 items-center gap-2 rounded-full bg-[#25D366] px-4 py-3.5 font-semibold text-white shadow-2xl transition hover:scale-105 active:scale-95 ${hiddenOnMobile ? 'hidden lg:flex' : 'flex'}`}

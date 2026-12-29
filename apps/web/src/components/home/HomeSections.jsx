@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ShieldCheck, Award, HeartHandshake, Sparkles, MapPin, MessageCircle, Phone, ArrowRight, Check,
   Users, Clock, Compass, Quote, Star, Car, Plane, Camera, Mountain, Sun, Gem, Tent, Heart,
@@ -10,7 +10,7 @@ import { RichText, SmartLink } from '@/components/site/RichText';
 import { Eyebrow, Stars } from '@/components/site/Typography';
 import { TripAdvisorRatingBadge } from '@/components/site/TripAdvisorRatingBadge';
 import { TourCard } from '@/components/tours/TourCard';
-import { CONTACT, waLink } from '@/data/contact';
+import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getAwards, getFaqs, getReviews } from '@/data/content';
 import { getImageAttrs } from '@/data/images';
 import { getRoutePaths } from '@/data/route-config';
@@ -72,6 +72,8 @@ function Heading({ section, className = 'mt-3 font-display text-4xl font-semibol
 }
 
 function HeroSection({ section: s, lang, routes, isMainHero }) {
+  const location = useLocation();
+  const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   const Title = isMainHero ? 'h1' : 'h2';
   const title = String(s.title || '');
   const at = s.highlight ? title.indexOf(s.highlight) : -1;
@@ -107,7 +109,7 @@ function HeroSection({ section: s, lang, routes, isMainHero }) {
           ) : null}
           <Reveal delay={240} className="mt-8 flex flex-wrap gap-3">
             {s.primaryCtaLabel ? (
-              <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-4 font-semibold text-primary-foreground shadow-xl transition hover:bg-primary/90 active:scale-[0.98]">
+              <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-4 font-semibold text-primary-foreground shadow-xl transition hover:bg-primary/90 active:scale-[0.98]">
                 <MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}
               </a>
             ) : null}
@@ -182,6 +184,75 @@ function TrustSummarySection({ section: s, awards }) {
             })}
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function CoreServicesSection({ section: s, lang, routes }) {
+  const services = list(s.services);
+  return (
+    <section className="mx-auto max-w-[90rem] px-5 py-20 lg:px-8" aria-labelledby="home-core-services-title">
+      <div className="mx-auto max-w-3xl text-center">
+        <Heading section={s} />
+        <h2 id="home-core-services-title" className="sr-only">{s.title}</h2>
+        {s.description ? <p className="mt-4 text-muted-foreground">{s.description}</p> : null}
+      </div>
+      <div className="mt-12 grid gap-7 md:grid-cols-2">
+        {services.map((service, i) => {
+          const Icon = ICONS[service.icon] || ArrowRight;
+          const href = service.routeKey ? routes[service.routeKey] : service.link;
+          const imageAttrs = getImageAttrs(service.image, lang, service.title);
+          return (
+            <Reveal key={`${service.title}-${i}`} delay={i * 70} className="group overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border transition hover:-translate-y-1 hover:shadow-xl">
+              <Link to={href || routes.tours} className="block">
+                <div className="relative aspect-[16/7] overflow-hidden bg-ink">
+                  {service.image ? <img src={service.image} {...imageAttrs} alt={service.imageAlt || imageAttrs.alt || service.title} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" loading="lazy" decoding="async" sizes="(min-width: 768px) 50vw, 100vw" /> : null}
+                  <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/25 to-transparent" />
+                  <div className="absolute bottom-4 left-5 flex items-center gap-3 text-white"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="h-5 w-5" /></span><span className="text-sm font-semibold uppercase tracking-wider">{service.category}</span></div>
+                  {service.priceLabel ? <span className="absolute right-4 top-4 rounded-full bg-ink/80 px-3 py-1 text-xs font-medium text-white backdrop-blur">{service.priceLabel}</span> : null}
+                </div>
+                <div className="p-6">
+                  <h3 className="font-display text-2xl font-semibold leading-snug transition group-hover:text-primary">{service.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{service.text}</p>
+                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">{service.linkLabel} <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>
+                </div>
+              </Link>
+            </Reveal>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function DestinationExplorerSection({ section: s, lang, routes }) {
+  const destinations = list(s.destinations);
+  return (
+    <section className="border-y border-border bg-secondary/45 py-16" aria-labelledby="home-destination-explorer-title">
+      <div className="mx-auto max-w-[90rem] px-5 lg:px-8">
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            {s.eyebrow ? <Eyebrow>{s.eyebrow}</Eyebrow> : null}
+            <h2 id="home-destination-explorer-title" className="mt-3 font-display text-4xl font-semibold md:text-5xl">{s.title}</h2>
+            {s.description ? <p className="mt-4 text-muted-foreground">{s.description}</p> : null}
+          </div>
+          <Link to={routes.destinations} className="inline-flex shrink-0 items-center gap-2 font-semibold text-primary hover:gap-3 transition-all">
+            {s.hubLabel} <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+        <nav className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label={s.title}>
+          {destinations.map((destination) => (
+            <Link
+              key={destination.slug}
+              to={routes.destinationDetail.replace(':slug', destination.slug)}
+              className="group flex items-center justify-between rounded-xl bg-card px-4 py-4 font-medium shadow-sm ring-1 ring-border transition hover:-translate-y-0.5 hover:text-primary hover:shadow-md"
+            >
+              <span>{destination.name}</span>
+              <ArrowRight className="h-4 w-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-primary" />
+            </Link>
+          ))}
+        </nav>
       </div>
     </section>
   );
@@ -317,7 +388,9 @@ function BookingProcessSection({ section: s }) {
   );
 }
 
-function ContactBannerSection({ section: s }) {
+function ContactBannerSection({ section: s, lang }) {
+  const location = useLocation();
+  const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   return (
     <section className="mx-auto max-w-[90rem] px-5 py-16 lg:px-8">
       <div className={`grid gap-8 ${s.showMap ? 'lg:grid-cols-2' : ''}`}>
@@ -338,7 +411,7 @@ function ContactBannerSection({ section: s }) {
           <h3 className="mt-4 font-display text-3xl font-semibold">{s.title}</h3>
           <p className="mt-3 text-white/85">{s.description}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-[#128C7E]"><MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}</a>
+            <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-[#128C7E]"><MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}</a>
             <a href={CONTACT.phoneHref} className="inline-flex items-center gap-2 rounded-full border border-white/50 px-6 py-3.5 font-semibold text-white"><Phone className="h-5 w-5" /> {CONTACT.phone}</a>
           </div>
         </Reveal>
@@ -487,7 +560,9 @@ function CardsSection({ section: s }) {
   );
 }
 
-function CtaBandSection({ section: s }) {
+function CtaBandSection({ section: s, lang }) {
+  const location = useLocation();
+  const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   const dark = s.background !== 'light' && s.background !== 'muted';
   return (
     <section className="mx-auto max-w-[90rem] px-5 py-16 lg:px-8">
@@ -499,7 +574,7 @@ function CtaBandSection({ section: s }) {
         <div className="flex flex-wrap gap-3">
           <CtaButton label={s.ctaLabel} link={s.ctaLink} dark={dark} />
           {s.whatsAppLabel ? (
-            <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-7 py-3.5 font-semibold text-white">
+            <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-7 py-3.5 font-semibold text-white">
               <MessageCircle className="h-5 w-5" /> {s.whatsAppLabel}
             </a>
           ) : null}
@@ -540,6 +615,8 @@ export const HOME_SECTION_COMPONENTS = {
   hero: HeroSection,
   awardsStrip: AwardsStripSection,
   trustSummary: TrustSummarySection,
+  coreServices: CoreServicesSection,
+  destinationExplorer: DestinationExplorerSection,
   popularTours: PopularToursSection,
   luxury: LuxurySection,
   whyChooseUs: WhyChooseUsSection,
