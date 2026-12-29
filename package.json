@@ -11,7 +11,7 @@
     "db:health": "node tools/check-db.mjs",
     "import:workbook:dry-run": "node tools/import-workbook-dry-run.mjs",
     "notifications:process": "node tools/process-notifications.mjs",
-    "test": "node --test tests/leads.test.mjs tests/notifications.test.mjs tests/staff.test.mjs tests/rate-limit.test.mjs tests/migration.test.mjs tests/admin-catalog.test.mjs tests/bookings.test.mjs tests/calendar.test.mjs tests/admin-operations-routes.test.mjs tests/outreach.test.mjs tests/outreach-routes.test.mjs tests/fleet.test.mjs tests/proformas.test.mjs tests/crm.test.mjs tests/tax-rules.test.mjs tests/invoices.test.mjs tests/workbook-import.test.mjs tests/web-route-parity.test.mjs",
+    "test": "node --test tests/leads.test.mjs tests/notifications.test.mjs tests/staff.test.mjs tests/rate-limit.test.mjs tests/migration.test.mjs tests/admin-catalog.test.mjs tests/bookings.test.mjs tests/calendar.test.mjs tests/admin-operations-routes.test.mjs tests/outreach.test.mjs tests/outreach-routes.test.mjs tests/fleet.test.mjs tests/proformas.test.mjs tests/crm.test.mjs tests/tax-rules.test.mjs tests/invoices.test.mjs tests/workbook-import.test.mjs tests/contact.test.mjs tests/web-route-parity.test.mjs",
     "lint": "npm run lint --prefix apps/web"
   },
   "workspaces": [

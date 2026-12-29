@@ -1,12 +1,12 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Compass, MessageCircle, Phone, Quote } from 'lucide-react';
 import { LeadForm } from '@/components/site/LeadForm';
 import { Reveal } from '@/components/site/Reveal';
 import { Stars } from '@/components/site/Typography';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { CONTACT, waLink } from '@/data/contact';
+import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getFaqs, getReviews } from '@/data/content';
 import { getDestinationHighlights, getDestinations } from '@/data/destinations';
 import { IMG, getImageAlt, getImageAttrs } from '@/data/images';
@@ -331,6 +331,8 @@ const CONTACT_COPY = {
 
 export function Contact() {
 	const lang = useLocale();
+	const location = useLocation();
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
 	const CONTACT_PAGE = getEditorialPage('CONTACT_PAGE', lang);
 	const copy = CONTACT_COPY[lang] || CONTACT_COPY.en;
 	return (
@@ -352,7 +354,7 @@ export function Contact() {
 							<Phone className="h-6 w-6 text-primary" />
 							<div><div className="font-semibold">{copy.callUs}</div><div className="text-sm text-muted-foreground">{CONTACT.phone}</div></div>
 						</a>
-						<a href={waLink()} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-xl border border-border bg-card p-5 transition hover:shadow-md">
+						<a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-xl border border-border bg-card p-5 transition hover:shadow-md">
 							<MessageCircle className="h-6 w-6 text-[#25D366]" />
 							<div><div className="font-semibold">WhatsApp</div><div className="text-sm text-muted-foreground">{CONTACT_PAGE.whatsAppLabel}</div></div>
 						</a>

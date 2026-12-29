@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ArrowRight, Check, MessageCircle, Send } from 'lucide-react';
-import { waLink } from '@/data/contact';
+import { waLink, getWhatsAppPageMessage } from '@/data/contact';
 import { getLeadFormConfig } from '@/data/site-config';
 import { useToast } from '@/hooks/use-toast';
 import { useLocale } from '@/i18n/LocaleContext';
@@ -17,6 +18,8 @@ function Field({ label, name, type = 'text', placeholder, required }) {
 export function LeadForm({ compact = false, title, subtitle, tourId, tourTitle }) {
 	const { toast } = useToast();
 	const lang = useLocale();
+	const location = useLocation();
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
 	const CONFIG = getLeadFormConfig(lang);
 	const [sent, setSent] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -53,7 +56,7 @@ export function LeadForm({ compact = false, title, subtitle, tourId, tourTitle }
 				<div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10"><Check className="h-7 w-7 text-primary" /></div>
 				<h3 className="font-display text-2xl font-semibold">{CONFIG.successTitle}</h3>
 				<p className="mt-2 text-muted-foreground">{CONFIG.successDescription}</p>
-				<a href={waLink()} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-6 py-3 font-semibold text-white"><MessageCircle className="h-5 w-5" /> {CONFIG.successWhatsAppLabel}</a>
+				<a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-6 py-3 font-semibold text-white"><MessageCircle className="h-5 w-5" /> {CONFIG.successWhatsAppLabel}</a>
 			</div>
 		);
 	}

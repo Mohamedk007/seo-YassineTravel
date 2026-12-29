@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ShieldCheck, Award, HeartHandshake, Sparkles, MapPin, MessageCircle, Phone, ArrowRight, Check,
   Users, Clock, Compass, Quote, Star, Car, Plane, Camera, Mountain, Sun, Gem, Tent, Heart,
@@ -10,7 +10,7 @@ import { RichText, SmartLink } from '@/components/site/RichText';
 import { Eyebrow, Stars } from '@/components/site/Typography';
 import { TripAdvisorRatingBadge } from '@/components/site/TripAdvisorRatingBadge';
 import { TourCard } from '@/components/tours/TourCard';
-import { CONTACT, waLink } from '@/data/contact';
+import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getAwards, getFaqs, getReviews } from '@/data/content';
 import { getImageAttrs } from '@/data/images';
 import { getRoutePaths } from '@/data/route-config';
@@ -72,6 +72,8 @@ function Heading({ section, className = 'mt-3 font-display text-4xl font-semibol
 }
 
 function HeroSection({ section: s, lang, routes, isMainHero }) {
+  const location = useLocation();
+  const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   const Title = isMainHero ? 'h1' : 'h2';
   const title = String(s.title || '');
   const at = s.highlight ? title.indexOf(s.highlight) : -1;
@@ -107,7 +109,7 @@ function HeroSection({ section: s, lang, routes, isMainHero }) {
           ) : null}
           <Reveal delay={240} className="mt-8 flex flex-wrap gap-3">
             {s.primaryCtaLabel ? (
-              <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-4 font-semibold text-primary-foreground shadow-xl transition hover:bg-primary/90 active:scale-[0.98]">
+              <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-4 font-semibold text-primary-foreground shadow-xl transition hover:bg-primary/90 active:scale-[0.98]">
                 <MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}
               </a>
             ) : null}
@@ -386,7 +388,9 @@ function BookingProcessSection({ section: s }) {
   );
 }
 
-function ContactBannerSection({ section: s }) {
+function ContactBannerSection({ section: s, lang }) {
+  const location = useLocation();
+  const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   return (
     <section className="mx-auto max-w-[90rem] px-5 py-16 lg:px-8">
       <div className={`grid gap-8 ${s.showMap ? 'lg:grid-cols-2' : ''}`}>
@@ -407,7 +411,7 @@ function ContactBannerSection({ section: s }) {
           <h3 className="mt-4 font-display text-3xl font-semibold">{s.title}</h3>
           <p className="mt-3 text-white/85">{s.description}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-[#128C7E]"><MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}</a>
+            <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-[#128C7E]"><MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}</a>
             <a href={CONTACT.phoneHref} className="inline-flex items-center gap-2 rounded-full border border-white/50 px-6 py-3.5 font-semibold text-white"><Phone className="h-5 w-5" /> {CONTACT.phone}</a>
           </div>
         </Reveal>
@@ -556,7 +560,9 @@ function CardsSection({ section: s }) {
   );
 }
 
-function CtaBandSection({ section: s }) {
+function CtaBandSection({ section: s, lang }) {
+  const location = useLocation();
+  const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   const dark = s.background !== 'light' && s.background !== 'muted';
   return (
     <section className="mx-auto max-w-[90rem] px-5 py-16 lg:px-8">
@@ -568,7 +574,7 @@ function CtaBandSection({ section: s }) {
         <div className="flex flex-wrap gap-3">
           <CtaButton label={s.ctaLabel} link={s.ctaLink} dark={dark} />
           {s.whatsAppLabel ? (
-            <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-7 py-3.5 font-semibold text-white">
+            <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-7 py-3.5 font-semibold text-white">
               <MessageCircle className="h-5 w-5" /> {s.whatsAppLabel}
             </a>
           ) : null}
