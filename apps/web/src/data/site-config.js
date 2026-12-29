@@ -174,6 +174,7 @@ export function getLeadFormConfig(lang = DEFAULT_LANGUAGE) {
 }
 
 registerContent('site.brand', SITE_BRAND);
+registerContent('site.business', BUSINESS_DOCUMENT_SETTINGS);
 registerContent('site.social', SOCIAL_LINKS);
 registerContent('site.copy', {
 	navbar: NAVBAR_CONFIG_BY_LANG,
