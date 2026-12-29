@@ -102,19 +102,19 @@ export function Navbar() {
 								{t(item.labelKey, item.label)}
 								{item.children && <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
 							</NavLink>
-							{item.children && openMenu === item.label && (
-								<div className="absolute left-0 top-full min-w-52 rounded-lg border border-border bg-popover p-2 shadow-xl">
-									{item.children.map((child) => (
-										<Link
-											key={child.to}
-											to={child.to}
-											className="block rounded px-3 py-2 text-sm text-popover-foreground/80 hover:bg-secondary hover:text-primary"
-										>
-											{t(child.labelKey, child.label)}
-										</Link>
-									))}
-								</div>
-							)}
+								{item.children && openMenu === item.label && (
+									<div className="absolute left-0 top-full z-[60] min-w-60 rounded-xl border border-border bg-white p-2 text-ink shadow-2xl">
+										{item.children.map((child) => (
+											<Link
+												key={child.to}
+												to={child.to}
+												className="block rounded-lg px-3 py-2.5 text-sm font-medium leading-tight text-ink transition-colors hover:bg-secondary hover:text-primary focus:bg-secondary focus:text-primary focus:outline-none"
+											>
+												{t(child.labelKey, child.label)}
+											</Link>
+										))}
+									</div>
+								)}
 						</li>
 					))}
 				</ul>
@@ -171,12 +171,29 @@ export function Navbar() {
 						<X className="h-7 w-7" />
 					</button>
 				</div>
-				<ul className="max-h-[80vh] overflow-y-auto px-5 pt-2">
-					{NAV.flatMap((item) => (item.children ? item.children : [item])).map((child) => (
-						<li key={child.to}>
-							<Link to={child.to} className="block border-b border-white/10 py-3 text-lg text-white/90">
-								{t(child.labelKey, child.label)}
-							</Link>
+				<ul className="max-h-[80vh] space-y-4 overflow-y-auto px-5 pt-2">
+					{NAV.map((item) => (
+						<li key={item.to}>
+							{item.children ? (
+								<>
+									<Link to={item.to} className="block border-b border-white/20 pb-2 text-sm font-semibold uppercase tracking-[0.16em] text-gold">
+										{t(item.labelKey, item.label)}
+									</Link>
+									<ul className="mt-1 divide-y divide-white/10 rounded-lg bg-white/10 px-3">
+										{item.children.map((child) => (
+											<li key={child.to}>
+												<Link to={child.to} className="block py-3 text-base font-medium text-white transition-colors hover:text-gold focus:text-gold focus:outline-none">
+													{t(child.labelKey, child.label)}
+												</Link>
+											</li>
+										))}
+									</ul>
+								</>
+							) : (
+								<Link to={item.to} className="block border-b border-white/10 py-3 text-lg font-medium text-white transition-colors hover:text-gold focus:text-gold focus:outline-none">
+									{t(item.labelKey, item.label)}
+								</Link>
+							)}
 						</li>
 					))}
 				</ul>
