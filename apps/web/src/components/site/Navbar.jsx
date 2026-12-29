@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Menu, MessageCircle, X } from 'lucide-react';
-import { CONTACT, waLink } from '@/data/contact';
+import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { IMG } from '@/data/images';
 import { getNav } from '@/data/route-config';
 import { SITE_BRAND, getNavbarConfig } from '@/data/site-config';
@@ -21,7 +21,8 @@ export function Navbar() {
 		const drawerRef = useRef(null);
 		const previouslyFocusedRef = useRef(null);
 	const location = useLocation();
-	const transparent = location.pathname === '/' && !scrolled;
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
+		const transparent = location.pathname === '/' && !scrolled;
 
 	useEffect(() => {
 		const onScroll = () => setScrolled(window.scrollY > 40);
@@ -125,7 +126,7 @@ export function Navbar() {
 						{CONTACT.phone}
 					</a>
 					<a
-						href={waLink()}
+						href={waLink(whatsappMessage)}
 						target="_blank"
 						rel="noreferrer"
 						className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.98]"
@@ -200,7 +201,7 @@ export function Navbar() {
 				<div className="px-5 pt-6">
 					<LanguageSwitcher className="mb-4 justify-center text-white/80" />
 					<a
-						href={waLink()}
+						href={waLink(whatsappMessage)}
 						target="_blank"
 						rel="noreferrer"
 						className="flex w-full items-center justify-center gap-2 rounded-full bg-primary py-4 font-semibold text-primary-foreground"
