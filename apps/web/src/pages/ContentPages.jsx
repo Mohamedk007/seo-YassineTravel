@@ -88,7 +88,7 @@ export function Destinations() {
 				<div className="grid gap-6 md:grid-cols-3">
 					{DESTINATIONS.map((destination, index) => (
 						<Reveal key={destination.name} delay={(index % 3) * 80} className="group relative overflow-hidden rounded-2xl">
-							<Link to={getPath('destinationDetail', lang, { slug: destination.slug })}>
+							<Link to={getPath('destinationDetail', lang, { slug: destination.slug })} className="relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" aria-label={destination.name}>
 								<img
 									src={destination.image}
 									{...getImageAttrs(destination.image, lang, destination.name)}
