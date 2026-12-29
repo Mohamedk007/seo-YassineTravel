@@ -47,6 +47,7 @@ function queryString(params) {
 }
 
 export const api = {
+	cmsPublish: (id, locale) => request('POST', `/cms/${id}/${locale}/publish`, {}),
 	cmsList: () => request('GET', '/cms'),
 	cmsSave: (id, locale, data, version) => request('PUT', `/cms/${id}/${locale}`, { data, version }),
 	session: () => request('GET', '/session'),

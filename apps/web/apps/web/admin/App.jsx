@@ -4,6 +4,7 @@ import { buildNavigation, blogTranslationStatus, findCatalogItem } from './catal
 import { DatasetEditor, EditorContext, ImagePicker } from './editor';
 import { Archive, Briefcase, Calendar, Car, FileText, Globe, Image, Inbox, LayoutDashboard, Receipt, ScrollText, Settings, Users } from 'lucide-react';
 import { PlanningPage } from './PlanningPage';
+import { NewCms } from './NewCms';
 import { HubPage } from './HubPage';
 import { useResponsiveTables } from './useResponsiveTables';
 import { LeadsPage } from './LeadsPage';
@@ -1333,7 +1334,7 @@ export function AdminApp() {
 							const allowed = entries.filter((entry) => !entry[3] || permissionAllowed(session, entry[3]));
 							if (!allowed.length) return null;
 							const inSettings = view.type === 'content' && sections.find((s) => s.id === 'site')?.items.some((i) => i.variants.some((v) => v.key === view.key));
-							const current = view.type === 'content' ? (inSettings ? 'settings' : 'pages') : ({ bookings: 'calendar', prestations: 'proformas' }[view.type] || view.type);
+							const current = view.type === 'content' ? (inSettings ? 'settings' : 'pages') : ({ advanced: 'pages', bookings: 'calendar', prestations: 'proformas' }[view.type] || view.type);
 							return <div className="adm-nav-section" key={title}><h4>{title}</h4>{allowed.map(([type, label, Icon]) => <button type="button" key={type} className={current === type ? 'is-active' : ''} aria-current={current === type ? 'page' : undefined} onClick={() => navigate({ type })}><Icon aria-hidden="true" />{label}</button>)}</div>;
 						})}
 					</nav>
@@ -1376,7 +1377,8 @@ export function AdminApp() {
 							{index && view.type === 'fleet' ? <FleetPage canWrite={permissionAllowed(session, 'fleet.write')} /> : null}
 							{index && view.type === 'audit' ? <AuditPage /> : null}
 						{index && view.type === 'settings' ? <HubPage title="Paramètres" description="Société, coordonnées, marque et réglages du site." sections={sections.filter((s) => s.id === 'site')} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
-						{index && view.type === 'pages' ? <HubPage title="Contenu du site" description="Choisissez la page à modifier." sections={sections.filter((s) => s.id !== 'site')} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
+						{index && view.type === 'pages' ? <NewCms setDirty={setDirty} openAdvanced={() => navigate({ type: 'advanced' })} /> : null}
+						{index && view.type === 'advanced' ? <HubPage title="Éditeur complet" description="Tous les champs, y compris blog, accueil et pied de page." sections={sections.filter((s) => s.id !== 'site')} onOpen={(key) => navigate({ type: 'content', key })} /> : null}
 						{index && view.type === 'media' ? <MediaPage notify={notify} /> : null}
 						{index && view.type === 'backups' ? <BackupsPage notify={notify} onChanged={loadIndex} /> : null}
 					</main>

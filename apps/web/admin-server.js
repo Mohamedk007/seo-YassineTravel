@@ -811,7 +811,7 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
   }
   app.get("/admin.html", sendAdminShell);
   app.use("/admin", sendAdminShell);
-  app.use("/new", sendAdminShell);
+  app.use("/new", (req, res) => res.redirect("/admin"));
 
   // ---------------------------------------------------------------------------
   // Admin API
@@ -1583,7 +1583,18 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
   });
 
   const ownerOrAdmin = requirePermission('admin.tools');
-  mountContentCms(api, ownerOrAdmin, express.json({ limit: "2mb" }));
+  mountContentCms(api, ownerOrAdmin, express.json({ limit: "2mb" }), (type, entryKey, locale, changes) => serialized(async () => {
+    reloadFromDisk({ force: true });
+    const key = `${type}s.${locale}`;
+    const value = structuredClone(store.data[key] ?? ssr.getContentDefaults(key));
+    const item = type === "service" ? value?.[entryKey] : value?.find((entry) => entry.id === entryKey);
+    if (!item) return [404, { error: "This entry no longer exists on the site." }];
+    Object.assign(item, changes);
+    const clean = sanitizeHtmlFields(value);
+    const errors = validateValue(key, clean);
+    if (errors.length) return [422, { error: errors[0] }];
+    return commit({ version: 1, data: { ...store.data, [key]: clean }, updatedAt: { ...store.updatedAt, [key]: new Date().toISOString() } });
+  }));
 
   api.get("/content", ownerOrAdmin, (req, res) => {
     reloadFromDisk({ force: true });
