@@ -1,7 +1,8 @@
 import React from 'react';
 import { CookieSettingsLink } from 'consentium';
+import { useLocation } from 'react-router-dom';
 import { Facebook, Instagram, Mail, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
-import { CONTACT, waLink } from '@/data/contact';
+import { CONTACT, getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getAwards } from '@/data/content';
 import { getFooterSections } from '@/data/footer';
 import { IMG } from '@/data/images';
@@ -36,6 +37,8 @@ function FooterLinks({ section }) {
 }
 
 function FooterBrand({ section, lang }) {
+	const location = useLocation();
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
 	return (
 		<div>
 			<span className="flex items-center gap-2">
@@ -62,7 +65,7 @@ function FooterBrand({ section, lang }) {
 					<a href={SOCIAL_LINKS.tiktok} target="_blank" rel="noreferrer" aria-label="TikTok" className="rounded-full bg-white/10 p-2 hover:bg-white/20">
 						<TikTokIcon className="h-5 w-5" />
 					</a>
-					<a href={waLink()} aria-label="WhatsApp" className="rounded-full bg-white/10 p-2 hover:bg-white/20">
+					<a href={waLink(whatsappMessage)} aria-label="WhatsApp" className="rounded-full bg-white/10 p-2 hover:bg-white/20">
 						<MessageCircle className="h-5 w-5" />
 					</a>
 				</div>

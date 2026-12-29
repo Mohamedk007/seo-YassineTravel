@@ -7,22 +7,24 @@ import { Seo } from '@/components/site/Seo';
 import { Stars } from '@/components/site/Typography';
 import { getReviews } from '@/data/content';
 import { IMG, getImageAttrs } from '@/data/images';
-import { waLink } from '@/data/contact';
+import { getWhatsAppPageMessage, waLink } from '@/data/contact';
 import { getRoutePaths } from '@/data/route-config';
 import { getPageShellConfig } from '@/data/site-config';
 import { useLocale } from '@/i18n/LocaleContext';
 
 export function CTA() {
 	const lang = useLocale();
+	const location = useLocation();
 	const ROUTE_PATHS = getRoutePaths(lang);
 	const PAGE_SHELL_CONFIG = getPageShellConfig(lang);
+	const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
 	return (
 		<section className="bg-primary py-16 text-primary-foreground">
 			<div className="mx-auto max-w-[72rem] px-5 text-center lg:px-8">
 				<h2 className="font-display text-3xl font-semibold md:text-4xl">{PAGE_SHELL_CONFIG.ctaTitle}</h2>
 				<p className="mx-auto mt-3 max-w-xl text-primary-foreground/80">{PAGE_SHELL_CONFIG.ctaDescription}</p>
 				<div className="mt-7 flex flex-wrap justify-center gap-3">
-					<a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 font-semibold text-primary">
+					<a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 font-semibold text-primary">
 						<MessageCircle className="h-5 w-5" /> {PAGE_SHELL_CONFIG.ctaWhatsAppLabel}
 					</a>
 					<Link to={ROUTE_PATHS.contact} className="inline-flex items-center gap-2 rounded-full border border-white/50 px-7 py-3.5 font-semibold text-white">
