@@ -111,7 +111,7 @@ export function Navbar() {
 												to={child.to}
 												className="block rounded-lg px-3 py-2.5 text-sm font-medium leading-tight text-ink transition-colors hover:bg-secondary hover:text-primary focus:bg-secondary focus:text-primary focus:outline-none"
 											>
-												{t(child.labelKey, child.label)}
+												{child.labelKey ? t(child.labelKey, child.label) : child.label}
 											</Link>
 										))}
 									</div>
@@ -184,7 +184,7 @@ export function Navbar() {
 										{item.children.map((child) => (
 											<li key={child.to}>
 												<Link to={child.to} className="block py-3 text-base font-medium text-white transition-colors hover:text-gold focus:text-gold focus:outline-none">
-													{t(child.labelKey, child.label)}
+													{child.labelKey ? t(child.labelKey, child.label) : child.label}
 												</Link>
 											</li>
 										))}
