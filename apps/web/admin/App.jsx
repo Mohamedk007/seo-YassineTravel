@@ -1264,6 +1264,14 @@ export function AdminApp() {
 		return () => window.removeEventListener('beforeunload', beforeUnload);
 	}, []);
 
+	useEffect(() => {
+		const closeOnEscape = (event) => {
+			if (event.key === 'Escape') setMobileNavOpen(false);
+		};
+		window.addEventListener('keydown', closeOnEscape);
+		return () => window.removeEventListener('keydown', closeOnEscape);
+	}, []);
+
 	const navigate = (next) => {
 		if (dirtyRef.current && !window.confirm('You have unsaved changes. Leave this page and lose them?')) return;
 		dirtyRef.current = false;
@@ -1301,9 +1309,12 @@ export function AdminApp() {
 			<div className="adm-shell">
 				<button className={`adm-mobile-backdrop${mobileNavOpen ? ' is-visible' : ''}`} type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} />
 				<aside className={`adm-sidebar${mobileNavOpen ? ' is-mobile-open' : ''}`} id="admin-navigation">
-					<div className="adm-brand">
-						Yassine <span>Travel</span>
-						<small>Admin</small>
+					<div className="adm-brand-row">
+						<div className="adm-brand">
+							Yassine <span>Travel</span>
+							<small>Admin</small>
+						</div>
+						<button className="adm-mobile-close" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)}>×</button>
 					</div>
 						<nav>
 							<div className="adm-nav-section">
