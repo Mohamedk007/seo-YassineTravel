@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Menu, MessageCircle, X } from 'lucide-react';
@@ -17,6 +17,9 @@ export function Navbar() {
 	const [open, setOpen] = useState(false);
 	const [scrolled, setScrolled] = useState(false);
 	const [openMenu, setOpenMenu] = useState(null);
+		const menuButtonRef = useRef(null);
+		const drawerRef = useRef(null);
+		const previouslyFocusedRef = useRef(null);
 	const location = useLocation();
 	const transparent = location.pathname === '/' && !scrolled;
 
@@ -26,6 +29,42 @@ export function Navbar() {
 		window.addEventListener('scroll', onScroll);
 		return () => window.removeEventListener('scroll', onScroll);
 	}, []);
+
+	useEffect(() => {
+		if (!open) return undefined;
+
+		previouslyFocusedRef.current = document.activeElement;
+		const drawer = drawerRef.current;
+		const focusable = drawer?.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [];
+		focusable[0]?.focus();
+		const previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+
+		const onKeyDown = (event) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				setOpen(false);
+				return;
+			}
+			if (event.key !== 'Tab' || !focusable.length) return;
+			const first = focusable[0];
+			const last = focusable[focusable.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
+		};
+
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('keydown', onKeyDown);
+			document.body.style.overflow = previousOverflow;
+			previouslyFocusedRef.current?.focus?.();
+		};
+	}, [open]);
 
 	useEffect(() => {
 		setOpen(false);
@@ -96,6 +135,7 @@ export function Navbar() {
 				</div>
 
 				<button
+					ref={menuButtonRef}
 					type="button"
 					className={`inline-flex h-12 w-12 items-center justify-center rounded-full lg:hidden ${
 						transparent ? 'bg-black/25 text-white backdrop-blur-sm' : 'bg-secondary text-foreground'
@@ -119,7 +159,7 @@ export function Navbar() {
 		    background and the rest of the menu rendered with no background at
 		    all, right over the page content. */}
 		{open && (
-			<div id="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation" className="fixed inset-0 z-50 bg-ink/95 backdrop-blur-sm lg:hidden">
+			<div ref={drawerRef} id="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation" className="fixed inset-0 z-50 bg-ink/95 backdrop-blur-sm lg:hidden">
 				<div className="flex items-center justify-between px-5 py-5">
 					<span className="flex items-center gap-2">
 						<img src={IMG.logo} alt="" className="h-8 w-8 rounded-md object-contain" width={32} height={32} />
