@@ -1,0 +1,37 @@
+/* Yassine Travel admin theme: same tokens as src/index.css */
+:root{--adm-bg:hsl(38 44% 97%);--adm-panel:#fff;--adm-ink:hsl(24 33% 12%);--adm-muted:hsl(28 12% 40%);--adm-line:hsl(32 24% 85%);--adm-accent:hsl(8 62% 42%);--adm-accent-strong:hsl(8 62% 34%);--adm-accent-soft:hsl(34 40% 91%);--adm-gold:hsl(38 65% 52%);--adm-sidebar:hsl(24 33% 12%);--adm-radius:10px;font-family:"DM Sans",system-ui,sans-serif}
+h1,h2,h3,.adm-brand{font-family:Fraunces,Georgia,serif}
+body,.adm-main{overflow-x:clip}
+.adm-shell{grid-template-columns:250px minmax(0,1fr)}
+.adm-main,.adm-page,.adm-page>*{min-width:0;max-width:100%}
+.adm-page{max-width:1400px;margin-inline:auto}
+.adm-brand span{color:var(--adm-gold)}
+.adm-sidebar nav{display:block;overflow-y:auto;padding:12px}
+.adm-nav-section>button{display:flex;align-items:center;gap:10px;color:hsl(40 40% 92%);width:100%}
+.adm-nav-section>button svg{width:18px;height:18px;flex:none}
+.adm-nav-section>button.is-active{background:var(--adm-accent);box-shadow:inset 3px 0 var(--adm-gold)}
+.adm-nav-section h4{color:var(--adm-gold);opacity:.85;text-transform:none;letter-spacing:0;font-size:12px}
+.adm-btn:focus-visible,.adm-input:focus,button:focus-visible{outline:3px solid hsl(38 65% 52%/.55);outline-offset:1px}
+.adm-table th{background:var(--adm-accent-soft);color:var(--adm-ink);text-transform:none;letter-spacing:0;font-size:12.5px}
+.adm-table td{overflow-wrap:break-word}
+.adm-label{color:var(--adm-ink);font-size:13px}
+label.adm-label>.adm-input{display:block;margin-top:5px;font-weight:400}
+.adm-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));align-items:end;gap:14px}
+.adm-form-grid>:is(h3,h4,p,.adm-alert,.adm-inline-form,.adm-btn-primary){grid-column:1/-1}
+.adm-form-grid>.adm-btn-primary{justify-self:start}
+.adm-toolbar{flex-wrap:wrap}
+.adm-inline-form{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));align-items:end}
+.adm-split{grid-template-columns:minmax(200px,280px) minmax(0,1fr)}
+.adm-tabs{flex-wrap:wrap}
+.adm-hub{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:14px}
+.adm-hub article{display:flex;flex-direction:column;gap:10px;padding:18px;background:var(--adm-panel);border:1px solid var(--adm-line);border-top:3px solid var(--adm-gold);border-radius:var(--adm-radius)}
+.adm-hub h3{font-size:18px}.adm-hub p{margin:0;color:var(--adm-muted);flex:1}
+/* tables that don't fit become labelled cards */
+.adm-table.adm-stack,.adm-stack>tbody,.adm-stack>tbody>tr{display:block;width:100%;min-width:0!important}
+.adm-stack{border:0;background:none}.adm-stack>thead{display:none}
+.adm-stack>tbody>tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:12px;margin-bottom:12px;padding:14px;background:var(--adm-panel);border:1px solid var(--adm-line);border-radius:var(--adm-radius)}
+.adm-stack>tbody>tr>*{display:block!important;width:auto!important;min-width:0!important;padding:0!important;border:0!important;text-align:left!important}
+.adm-stack>tbody>tr>[data-label]::before{content:attr(data-label);display:block;margin-bottom:3px;font-size:12px;font-weight:700;color:var(--adm-muted)}
+.adm-stack>tbody>tr>[data-wide]{grid-column:1/-1}
+.adm-stack .adm-maintenance-list,.adm-stack .adm-maintenance-form form{min-width:0}
+@media(max-width:760px){.adm-shell{display:block}.adm-split{grid-template-columns:1fr}.adm-split-list{position:static;max-height:320px}}
