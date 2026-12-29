@@ -97,8 +97,8 @@ export function Destinations() {
 									decoding="async"
 								/>
 							</Link>
-							<div className="hero-gradient absolute inset-0" />
-							<div className="absolute bottom-0 p-6 text-white">
+							<div className="hero-gradient pointer-events-none absolute inset-0" />
+							<div className="pointer-events-none absolute bottom-0 p-6 text-white">
 								<h3 className="font-display text-2xl font-semibold">{destination.name}</h3>
 								<p className="mt-1 text-sm text-white/80">{destination.summary}</p>
 							</div>
