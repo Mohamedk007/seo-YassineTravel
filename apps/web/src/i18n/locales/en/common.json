@@ -36,5 +36,11 @@
 		"exploreLink": "Explore",
 		"planYourTrip": "Plan your own trip",
 		"turnGuideIntoItinerary": "Turn this guide into an itinerary"
+	},
+	"accessibility": {
+		"mainNavigation": "Main navigation",
+		"mobileNavigation": "Mobile navigation",
+		"openMenu": "Open menu",
+		"closeMenu": "Close menu"
 	}
 }

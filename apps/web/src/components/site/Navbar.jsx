@@ -74,7 +74,7 @@ export function Navbar() {
 	return (
 		<>
 		<header className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${transparent ? 'bg-transparent py-4' : 'bg-background/95 border-b border-border py-2 shadow-sm backdrop-blur'}`}>
-			<nav className="mx-auto flex max-w-[90rem] items-center justify-between px-5 lg:px-8" aria-label="Main navigation">
+			<nav className="mx-auto flex max-w-[90rem] items-center justify-between px-5 lg:px-8" aria-label={t('accessibility.mainNavigation', 'Main navigation')}>
 				<Link to="/" className="flex shrink-0 items-center gap-2">
 					<img src={IMG.logo} alt="" className="h-9 w-9 rounded-md object-contain" width={36} height={36} />
 					<span className={`font-display text-xl font-semibold leading-none ${transparent ? 'text-white' : 'text-foreground'}`}>
@@ -142,7 +142,7 @@ export function Navbar() {
 						transparent ? 'bg-black/25 text-white backdrop-blur-sm' : 'bg-secondary text-foreground'
 					}`}
 					onClick={() => setOpen(true)}
-					aria-label="Open menu"
+					aria-label={t('accessibility.openMenu', 'Open menu')}
 					aria-expanded={open}
 					aria-controls="mobile-nav-drawer"
 				>
@@ -160,7 +160,7 @@ export function Navbar() {
 		    background and the rest of the menu rendered with no background at
 		    all, right over the page content. */}
 		{open && (
-			<div ref={drawerRef} id="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation" className="fixed inset-0 z-50 bg-ink/95 backdrop-blur-sm lg:hidden">
+			<div ref={drawerRef} id="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label={t('accessibility.mobileNavigation', 'Mobile navigation')} className="fixed inset-0 z-50 bg-ink/95 backdrop-blur-sm lg:hidden">
 				<div className="flex items-center justify-between px-5 py-5">
 					<span className="flex items-center gap-2">
 						<img src={IMG.logo} alt="" className="h-8 w-8 rounded-md object-contain" width={32} height={32} />
@@ -168,7 +168,7 @@ export function Navbar() {
 							{SITE_BRAND.namePrimary} <span className="text-gold">{SITE_BRAND.nameAccent}</span>
 						</span>
 					</span>
-					<button type="button" onClick={() => setOpen(false)} className="text-white" aria-label="Close menu">
+					<button type="button" onClick={() => setOpen(false)} className="text-white" aria-label={t('accessibility.closeMenu', 'Close menu')}>
 						<X className="h-7 w-7" />
 					</button>
 				</div>
