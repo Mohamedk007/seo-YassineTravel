@@ -16,6 +16,11 @@ export function getPath(routeKey, lang = DEFAULT_LANGUAGE, params = {}) {
 
 export const ROUTE_PATHS = ROUTE_PATHS_BY_LANG[DEFAULT_LANGUAGE];
 
+// Keep the client and SSR route tables aligned while allowing each table to
+// choose its own lazy or eager component imports.
+export const CONTENT_PAGE_ROUTE_KEYS = ['about', 'destinations', 'blog', 'travelGuide', 'reviews', 'gallery', 'faq', 'contact', 'terms', 'cookies'];
+export const SERVICE_PAGE_ROUTE_KEYS = ['customTours', 'airportTransfers', 'privateDrivers'];
+
 export function getTourRouteLinks(lang = DEFAULT_LANGUAGE) {
 	const P = getRoutePaths(lang);
 	return [
