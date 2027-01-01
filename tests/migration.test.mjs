@@ -10,6 +10,7 @@ const proformaMigrationPath = path.join(process.cwd(), 'server', 'migrations', '
 const invoiceMigrationPath = path.join(process.cwd(), 'server', 'migrations', '009_invoices_payments_tax_rules.sql');
 const requestMigrationPath = path.join(process.cwd(), 'server', 'migrations', '010_request_to_proforma.sql');
 const prestationMigrationPath = path.join(process.cwd(), 'server', 'migrations', '011_prestation_line_fields.sql');
+const publicQuoteMigrationPath = path.join(process.cwd(), 'server', 'migrations', '013_quote_public_links.sql');
 
 function splitSqlStatements(sql) {
   const statements = [];
@@ -104,6 +105,20 @@ test('request workflow migration supports readable enquiries and unnumbered draf
   assert.ok(statements.some((statement) => statement.includes('MODIFY COLUMN proforma_number VARCHAR(24) NULL')));
   assert.ok(statements.some((statement) => statement.includes('proformas_lead_uq')));
 });
+test('public quote links migration stores only token hashes and supports expiry, revocation, and acceptance', async () => {
+  const sql = await readFile(publicQuoteMigrationPath, 'utf8');
+  const statements = splitSqlStatements(sql);
+  const create = statements.find((statement) => statement.includes('CREATE TABLE IF NOT EXISTS quote_public_links'));
+  assert.ok(create);
+  assert.match(create, /token_hash CHAR\(64\)/);
+  assert.match(create, /expires_at DATETIME\(6\) NOT NULL/);
+  assert.match(create, /revoked_at DATETIME\(6\) NULL/);
+  assert.match(create, /accepted_at DATETIME\(6\) NULL/);
+  assert.match(create, /FOREIGN KEY \(proforma_id\) REFERENCES proformas\(id\) ON DELETE CASCADE/);
+  assert.doesNotMatch(create, /token\s+VARCHAR|token\s+TEXT/i);
+  assert.match(sql, /Apply only through the explicit checksum-verified migration command/);
+});
+
 test('operations migration keeps table dependencies and booking invariants intact', async () => {
   const sql = await readFile(operationsMigrationPath, 'utf8');
   const statements = splitSqlStatements(sql);
