@@ -7,6 +7,7 @@ import { createLead, createNewsletterSubscription, createTransfer, createWhatsAp
 const fallbackAttempts = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 12;
+const ATTRIBUTION_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'];
 
 function clientKey(req) {
   return req.ip || req.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
@@ -24,19 +25,54 @@ function fallbackAllowed(req) {
   return entry.count <= MAX_ATTEMPTS;
 }
 
+export function safeLandingPath(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    return new URL(value.trim(), 'https://yassinetravel.com').pathname.slice(0, 500) || '/';
+  } catch {
+    return null;
+  }
+}
+
+export function safeReferrer(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    return `${url.origin}${url.pathname}`.slice(0, 500);
+  } catch {
+    return null;
+  }
+}
+
+export function extractCampaignAttribution(referrer) {
+  if (typeof referrer !== 'string') return {};
+  try {
+    const url = new URL(referrer);
+    if (!['http:', 'https:'].includes(url.protocol)) return {};
+    return Object.fromEntries(ATTRIBUTION_KEYS.flatMap((key) => {
+      const value = url.searchParams.get(key)?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
+      return value ? [[key, value]] : [];
+    }));
+  } catch {
+    return {};
+  }
+}
+
 function idempotencyKey(req) {
   return (req.get('idempotency-key') || crypto.randomUUID()).slice(0, 120);
 }
 
-function metadata(req, body) {
+function metadata(req, body = {}) {
+  const referrer = req.get('referer') || null;
   return {
     ...body,
-    landingPath: body.landingPath || req.get('referer') || null,
-    referrer: req.get('referer') || null,
+    landingPath: safeLandingPath(body.landingPath) || safeLandingPath(referrer),
+    referrer: safeReferrer(referrer),
     metadata: {
       tourId: typeof body.metadata?.tourId === 'string' ? body.metadata.tourId.trim().slice(0, 120) : null,
       tourTitle: typeof body.metadata?.tourTitle === 'string' ? body.metadata.tourTitle.trim().slice(0, 200) : null,
-      userAgent: req.get('user-agent')?.slice(0, 300) || null,
+      ...extractCampaignAttribution(referrer),
     },
   };
 }
@@ -74,10 +110,10 @@ export function mountPublicLeadRoutes(app) {
 
   router.post('/whatsapp-clicks', async (req, res) => {
     const locale = req.body?.locale === 'fr' ? 'fr' : 'en';
-    const landingPath = typeof req.body?.landingPath === 'string' ? req.body.landingPath.slice(0, 500) : null;
+    const landingPath = safeLandingPath(req.body?.landingPath) || safeLandingPath(req.get('referer'));
     const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 10000) || null : null;
     try {
-      const result = await createWhatsAppClick({ locale, landingPath, message, referrer: req.get('referer') || null });
+      const result = await createWhatsAppClick({ locale, landingPath, message, referrer: safeReferrer(req.get('referer')) });
       res.status(201).json({ ok: true, reference: result.reference, enquiryId: result.publicId });
     } catch (error) {
       console.error('[public-lead] WhatsApp click failed', { code: error.code });
@@ -116,7 +152,7 @@ export function mountPublicLeadRoutes(app) {
   });
 
   router.post('/newsletter', async (req, res) => {
-    const { errors, value } = validateNewsletter({ ...req.body, sourcePath: req.get('referer')?.slice(0, 500) || null });
+    const { errors, value } = validateNewsletter({ ...req.body, sourcePath: safeLandingPath(req.get('referer')) });
     if (errors.length) {
       res.status(422).json({ error: 'Please check your email and consent.', details: errors });
       return;

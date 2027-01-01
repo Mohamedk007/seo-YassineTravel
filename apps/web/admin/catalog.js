@@ -337,9 +337,10 @@ function serviceFields(lang) {
 export const SECTIONS = [
 	{
 		id: 'site',
-		title: 'Site settings & SEO',
+		title: 'Paramètres du site',
 		items: [
-			{ key: 'site.brand', label: 'Brand & default SEO', help: 'Brand name, site origin and the default English title/description.' },
+			{ key: 'site.business', label: 'Société et facturation', help: 'Informations légales imprimées sur les proformas et factures.', fields: { legalName: { label: 'Raison sociale' }, ice: { label: 'ICE' }, phone: { label: 'Téléphones' }, address: { label: 'Adresse' }, cityOfIssue: { label: 'Ville d’émission' }, proformaStartingNumber: { label: 'Premier numéro de proforma' }, proformaFooter: { label: 'Mention des proformas' }, commercialRegister: { label: 'Registre de commerce' }, professionalTax: { label: 'Taxe professionnelle' }, registrationCode: { label: 'Code d’inscription' }, invoiceFooter: { label: 'Mention des factures' }, logoUrl: { label: 'Logo' } } },
+			{ key: 'site.brand', label: 'Marque et SEO', help: 'Nom, adresse du site, titre et description par défaut.', fields: { name: { label: 'Nom de la marque' }, namePrimary: { label: 'Nom, première partie' }, nameAccent: { label: 'Nom, partie en couleur' }, origin: { label: 'Adresse du site' }, seoTitle: { label: 'Titre Google par défaut' }, seoDescription: { label: 'Description Google par défaut' }, seoTitleSuffix: { label: 'Suffixe des titres' }, locale: { label: 'Langue par défaut' } } },
 			{ key: 'site.copy', label: 'Header & forms', help: 'Navbar buttons, page call-to-action band and the lead form, per language.' },
 			{
 				key: 'footer.{lang}',
@@ -350,9 +351,9 @@ export const SECTIONS = [
 				itemTypes: FOOTER_PART_TYPES,
 				itemTitle: partTitle(FOOTER_PART_TYPES),
 			},
-			{ key: 'site.social', label: 'Social links' },
-			{ key: 'contact', label: 'Contact details', help: 'Phone, WhatsApp, email, address, map pin and Google Maps embed.' },
-			{ key: 'tripadvisor', label: 'TripAdvisor rating', help: 'Rating and review count shown across the site (badges, footer, schema).' },
+			{ key: 'site.social', label: 'Réseaux sociaux', help: 'Liens Instagram, Facebook et TikTok.' },
+			{ key: 'contact', label: 'Coordonnées', help: 'Téléphone, WhatsApp, e-mail, adresse et carte.', fields: { phone: { label: 'Téléphone affiché' }, phoneHref: { label: 'Lien d’appel (tel:+212…)' }, whatsapp: { label: 'Numéro WhatsApp (chiffres seuls)' }, email: { label: 'E-mail' }, address: { label: 'Adresse complète' }, streetAddress: { label: 'Rue' }, city: { label: 'Ville' }, geo: { label: 'Position sur la carte' }, mapEmbedUrl: { label: 'Lien d’intégration Google Maps' } } },
+			{ key: 'tripadvisor', label: 'Note TripAdvisor', help: 'Note et nombre d’avis affichés sur le site.', fields: { rating: { label: 'Note' }, reviewCount: { label: 'Nombre d’avis' }, rankText: { label: 'Classement' }, profileUrl: { label: 'Lien du profil' } } },
 			{ key: 'seo.defaults', label: 'SEO defaults', help: 'Fallback title, description and social image per language.' },
 		],
 	},

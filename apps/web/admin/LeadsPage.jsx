@@ -34,6 +34,9 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
   const [staff, setStaff] = useState([]);
   const [staffError, setStaffError] = useState('');
   const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createDraft, setCreateDraft] = useState({ fullName: '', email: '', phone: '', requestedDates: '', passengers: '', message: '', locale: 'en' });
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -113,6 +116,22 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
     finally { setEditBusy(false); }
   };
 
+  const createLead = async (event) => {
+    event.preventDefault();
+    setCreateBusy(true);
+    setError('');
+    try {
+      const created = await api.createManualLead(createDraft);
+      setCreateDraft({ fullName: '', email: '', phone: '', requestedDates: '', passengers: '', message: '', locale: 'en' });
+      setShowCreateForm(false);
+      setFilters((current) => ({ ...current, status: '', search: '', page: 1 }));
+      setData(await api.listLeads({ page: 1, pageSize: 25 }));
+      await open({ publicId: created.publicId });
+      notify(`Lead ${created.reference} created.`);
+    } catch (err) { setError(err.message); }
+    finally { setCreateBusy(false); }
+  };
+
   const changeStatus = async (status) => {
     if (!selected) return;
     try {
@@ -185,8 +204,25 @@ export function LeadsPage({ notify, canCreateBooking = false, onCreateBooking, i
   return <div className="adm-page">
     <header className="adm-toolbar">
       <div><h2>Lead inbox</h2><p className="adm-muted adm-small">Website inquiries and airport-transfer requests</p></div>
-      <button className="adm-btn" type="button" onClick={() => { load(); loadNotifications(); }} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
+      <div className="adm-inline-actions">
+        <button className="adm-btn adm-btn-primary" type="button" onClick={() => setShowCreateForm((open) => !open)}>{showCreateForm ? 'Cancel new lead' : 'Add lead'}</button>
+        <button className="adm-btn" type="button" onClick={() => { load(); loadNotifications(); }} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
+      </div>
     </header>
+    {showCreateForm ? <form className="adm-card adm-lead-edit-form" onSubmit={createLead}>
+      <h3>Create a lead manually</h3>
+      <p className="adm-muted adm-small">This creates a CRM request only. It does not record marketing consent, send email, create a quote, or confirm a booking.</p>
+      <div className="adm-form-grid">
+        <label className="adm-label">Name<input className="adm-input" required maxLength="160" value={createDraft.fullName} onChange={(e) => setCreateDraft({ ...createDraft, fullName: e.target.value })} /></label>
+        <label className="adm-label">Email<input className="adm-input" type="email" maxLength="254" value={createDraft.email} onChange={(e) => setCreateDraft({ ...createDraft, email: e.target.value })} /></label>
+        <label className="adm-label">Phone<input className="adm-input" maxLength="40" value={createDraft.phone} onChange={(e) => setCreateDraft({ ...createDraft, phone: e.target.value })} /></label>
+        <label className="adm-label">Language<select className="adm-input" value={createDraft.locale} onChange={(e) => setCreateDraft({ ...createDraft, locale: e.target.value })}><option value="en">English</option><option value="fr">French</option></select></label>
+        <label className="adm-label">Requested dates<input className="adm-input" maxLength="120" value={createDraft.requestedDates} onChange={(e) => setCreateDraft({ ...createDraft, requestedDates: e.target.value })} /></label>
+        <label className="adm-label">Passengers<input className="adm-input" type="number" min="1" max="200" value={createDraft.passengers} onChange={(e) => setCreateDraft({ ...createDraft, passengers: e.target.value })} /></label>
+      </div>
+      <label className="adm-label">Request details<textarea className="adm-input adm-textarea" rows="4" maxLength="10000" value={createDraft.message} onChange={(e) => setCreateDraft({ ...createDraft, message: e.target.value })} /></label>
+      <div className="adm-inline-actions"><button className="adm-btn adm-btn-primary" type="submit" disabled={createBusy}>{createBusy ? 'Creating…' : 'Create lead'}</button><button className="adm-btn" type="button" onClick={() => setShowCreateForm(false)} disabled={createBusy}>Cancel</button></div>
+    </form> : null}
     <section className="adm-card adm-notification-summary">
       <div className="adm-toolbar"><div><h3>Notification delivery</h3><p className="adm-muted adm-small">Latest email events from the outbox</p></div><button className="adm-btn adm-btn-small" type="button" onClick={loadNotifications}>Refresh delivery</button></div>
       {notificationError ? <p className="adm-alert adm-alert-error">{notificationError}</p> : null}

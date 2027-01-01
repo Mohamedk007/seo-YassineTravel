@@ -119,7 +119,7 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 	}, [initialBookingPublicId]);
 
 	const rows = mode === 'calendar' ? data?.events || [] : data?.bookings || [];
-	const title = mode === 'calendar' ? 'Operations calendar' : 'Bookings';
+	const title = mode === 'calendar' ? 'Planning' : 'Réservations';
 	const totalPages = data?.pageSize ? Math.max(1, Math.ceil((data.total || 0) / data.pageSize)) : 1;
 	const rowId = (row) => String((row.booking || row).publicId || row.id);
 	const toggleSelected = (id) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -216,27 +216,6 @@ export function OperationsPage({ notify, canWrite = false, canOverride = false, 
 				</div>
 				<button className="adm-btn" type="button" onClick={load} disabled={busy}>{busy ? 'Refreshing...' : 'Refresh'}</button>
 			</header>
-
-			<div className="adm-tabs">
-				{canReadCalendar ? (
-						<button
-							type="button"
-							className={mode === 'calendar' ? 'is-active' : ''}
-							onClick={() => setMode('calendar')}
-						>
-							Calendar
-						</button>
-					) : null}
-					{canReadBookings ? (
-						<button
-							type="button"
-							className={mode === 'bookings' ? 'is-active' : ''}
-							onClick={() => setMode('bookings')}
-						>
-							Bookings
-						</button>
-					) : null}
-							</div>
 
 			<div className="adm-operation-filters">
 				<label className="adm-label">From<input className="adm-input" type="date" value={filters.from} onChange={(event) => updateFilter('from', event.target.value)} /></label>

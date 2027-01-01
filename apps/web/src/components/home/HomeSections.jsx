@@ -76,9 +76,8 @@ function HeroSection({ section: s, lang, routes, isMainHero }) {
   const whatsappMessage = getWhatsAppPageMessage(location.pathname, lang);
   const Title = isMainHero ? 'h1' : 'h2';
   const title = String(s.title || '');
-  const at = s.highlight ? title.indexOf(s.highlight) : -1;
   return (
-    <section className="relative flex min-h-[100dvh] items-center overflow-hidden bg-ink">
+    <section className="home-hero relative flex min-h-[100svh] items-center overflow-hidden bg-ink">
       <SectionImage
         src={s.image}
         alt={s.imageAlt}
@@ -89,39 +88,40 @@ function HeroSection({ section: s, lang, routes, isMainHero }) {
         decoding="async"
         sizes="100vw"
       />
-      <div className="absolute inset-0 hero-gradient" />
-      <div className={`relative mx-auto grid w-full max-w-[90rem] gap-10 px-5 pt-28 pb-16 lg:items-center lg:px-8 ${s.showLeadForm ? 'lg:grid-cols-[1.2fr_0.8fr]' : ''}`}>
-        <div>
+      <div className="home-hero__scrim absolute inset-0" aria-hidden="true" />
+      <svg className="home-hero__route" viewBox="0 0 360 52" fill="none" aria-hidden="true">
+        <path d="M4 35C62 35 62 12 121 12S180 40 238 40 297 17 356 17" />
+        <circle cx="4" cy="35" r="3" />
+        <circle cx="356" cy="17" r="3" />
+      </svg>
+      <div className={`home-hero__content relative mx-auto grid w-full max-w-[90rem] gap-10 px-5 pt-28 pb-20 lg:items-center lg:px-8 ${s.showLeadForm ? 'lg:grid-cols-[1.15fr_0.85fr]' : ''}`}>
+        <div className="home-hero__copy">
           <Reveal><TripAdvisorRatingBadge /></Reveal>
           <Reveal delay={80}>
-            <Title className="mt-5 max-w-3xl font-display text-5xl font-semibold leading-[1.02] text-white text-balance sm:text-6xl md:text-7xl">
-              {at >= 0 ? (
-                <>
-                  {title.slice(0, at)}<span className="text-gold">{s.highlight}</span>{title.slice(at + s.highlight.length)}
-                </>
-              ) : title}
+            <Title className="mt-5 max-w-3xl font-display text-5xl font-medium leading-[1.04] text-white text-balance sm:text-6xl md:text-7xl">
+              {title}
             </Title>
           </Reveal>
           {s.description ? (
             <Reveal delay={160}>
-              <p className="mt-5 max-w-xl text-lg text-white/85 md:text-xl">{s.description}</p>
+              <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/85 md:text-xl">{s.description}</p>
             </Reveal>
           ) : null}
-          <Reveal delay={240} className="mt-8 flex flex-wrap gap-3">
+          <Reveal delay={240} className="mt-7 flex flex-wrap gap-3">
             {s.primaryCtaLabel ? (
-              <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-4 font-semibold text-primary-foreground shadow-xl transition hover:bg-primary/90 active:scale-[0.98]">
+              <a href={waLink(whatsappMessage)} target="_blank" rel="noreferrer" className="home-hero__primary inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-6 py-3.5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                 <MessageCircle className="h-5 w-5" /> {s.primaryCtaLabel}
               </a>
             ) : null}
             {s.secondaryCtaLabel ? (
-              <Link to={routes.tours} className="inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/5 px-7 py-4 font-semibold text-white backdrop-blur transition hover:bg-white/15">
+              <Link to={routes.tours} className="home-hero__secondary inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/45 px-6 py-3.5 font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                 {s.secondaryCtaLabel} <ArrowRight className="h-4 w-4" />
               </Link>
             ) : null}
           </Reveal>
-          <Reveal delay={320} className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/80">
+          <Reveal delay={320} className="mt-6 flex max-w-2xl flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/85">
             {list(s.trustPoints).map((point) => (
-              <span key={point} className="inline-flex items-center gap-2"><Check className="h-4 w-4 text-gold" /> {point}</span>
+              <span key={point} className="inline-flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-white/90" /> {point}</span>
             ))}
           </Reveal>
         </div>

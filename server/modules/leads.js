@@ -42,7 +42,7 @@ export function validateNewsletter(body = {}) {
   if (!email || !EMAIL.test(email)) errors.push('A valid email is required.');
   if (body.consent !== true) errors.push('Consent is required.');
   if (body.website) errors.push('Spam check failed.');
-  return { errors, value: { email, locale: body.locale === 'fr' ? 'fr' : 'en' } };
+  return { errors, value: { email, locale: body.locale === 'fr' ? 'fr' : 'en', sourcePath: clean(body.sourcePath, 500) || null } };
 }
 
 export async function createNewsletterSubscription(value, { idempotencyKey }) {

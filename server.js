@@ -6,6 +6,7 @@ import { matchRoutes } from "react-router-dom";
 import * as ssr from "./dist/ssr/entry-server.js";
 import { mountAdmin } from "./admin-server.js";
 import { mountPublicLeadRoutes } from "./server/routes/public-leads.js";
+import { mountPublicQuoteRoutes } from "./server/routes/public-quotes.js";
 import { checkDatabase, closeDatabase } from "./server/db.js";
 
 const { render, resolveLang, defaultLanguage, getRoutePaths } = ssr;
@@ -88,6 +89,7 @@ app.use((req, res, next) => {
 // build-time file.
 const admin = mountAdmin(app, { ssr, distDir: dist, rootDir: __dirname });
 mountPublicLeadRoutes(app);
+mountPublicQuoteRoutes(app);
 
 app.get('/healthz', async (req, res) => {
   const database = await checkDatabase();

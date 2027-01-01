@@ -25,7 +25,7 @@ import { isDatabaseConfigured } from "./server/db.js";
 import { authenticateStaff, hasPermission, permissionsForRole, listStaffUsers } from "./server/auth/staff.js";
 import { recordAudit, listAuditEvents } from "./server/modules/audit.js";
 import { listCustomers, getCustomer } from "./server/modules/admin-leads.js";
-import { STATUSES, listLeads, getLead, updateLead, updateLeadStatus, addLeadNote, assignLead, softDeleteLeads } from "./server/modules/admin-leads.js";
+import { STATUSES, listLeads, getLead, createManualLead, updateLead, updateLeadStatus, addLeadNote, assignLead, softDeleteLeads } from "./server/modules/admin-leads.js";
 import { listNotificationOutbox } from "./server/modules/admin-notifications.js";
 import { listTourProducts } from "./server/modules/catalog.js";
 import { createBooking, getBooking, listBookings, replaceBookingResources, updateBookingStatus } from "./server/modules/bookings.js";
@@ -35,6 +35,7 @@ import { searchAdminRecords } from "./server/modules/admin-search.js";
 import { createCustomer, updateCustomer, listCustomerOptions, addFleetMaintenance, listFleetVehicles as listCrmFleetVehicles, updateFleetVehicle as updateCrmFleetVehicle } from "./server/modules/crm.js";
 import { createProforma, addProformaLine, duplicateProformaLine, updateProformaLine, deleteProformaLine, listProformas, getProforma, updateProformaStatus, validateAndNumberProforma, markProformaPerformed } from "./server/modules/proformas.js";
 import { listTaxRules, createTaxRule } from "./server/modules/tax-rules.js";
+import { issuePublicQuoteLink, revokePublicQuoteLink } from "./server/modules/public-quotes.js";
 import { listInvoices, getInvoice, createInvoiceFromProforma, listPayments, addPayment, updateInvoiceStatus, initializeInvoiceCounter, getInvoiceSequences } from "./server/modules/invoices.js";
 import { deleteCustomer, deleteCustomers, deleteInvoice, deleteInvoices, deletePayment, deleteProforma, deleteProformas, validateDestructiveRequest } from "./server/modules/destructive-management.js";
 import { OutreachValidationError, previewOutreach, simulateOutreach } from "./server/modules/outreach.js";
@@ -1104,6 +1105,32 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     try { const proforma = await getProforma(req.params.publicId); if (!proforma) return res.status(404).json({ error: "Proforma not found." }); res.json(proforma); }
     catch (error) { console.error("[admin] proforma detail failed:", error.message); res.status(503).json({ error: "Proforma is temporarily unavailable." }); }
   });
+  api.post("/proformas/:publicId/public-link", requirePermission('quotes.write'), express.json({ limit: "2kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proforma sharing is unavailable." });
+    try {
+      const link = await issuePublicQuoteLink(req.params.publicId, { expiryDays: req.body?.expiryDays, actorId: req.adminUserId });
+      if (!link) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'quote.public_link_issued', 'proforma', link.proformaPublicId, { expiresAt: link.expiresAt });
+      res.status(201).json(link);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] public quote link issue failed:", error.message);
+      res.status(503).json({ error: "A public quote link could not be created." });
+    }
+  });
+  api.delete("/proformas/:publicId/public-link", requirePermission('quotes.write'), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proforma sharing is unavailable." });
+    try {
+      const result = await revokePublicQuoteLink(req.params.publicId);
+      if (!result) return res.status(404).json({ error: "Proforma not found." });
+      await audit(req, 'quote.public_link_revoked', 'proforma', req.params.publicId, { revoked: result.revoked });
+      res.json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] public quote link revoke failed:", error.message);
+      res.status(503).json({ error: "The public quote link could not be revoked." });
+    }
+  });
   api.delete("/proformas", requirePermission('finance.delete'), express.json({ limit: "30kb" }), async (req, res) => {
     if (!isDatabaseConfigured()) return res.status(503).json({ error: "Proformas are unavailable." });
     try {
@@ -1467,6 +1494,19 @@ export function mountAdmin(app, { ssr, distDir, rootDir }) {
     } catch (error) {
       console.error("[admin] lead list failed:", error.message);
       res.status(503).json({ error: "The lead inbox is temporarily unavailable." });
+    }
+  });
+
+  api.post("/leads", requirePermission('leads.write'), express.json({ limit: "20kb" }), async (req, res) => {
+    if (!isDatabaseConfigured()) return res.status(503).json({ error: "Lead management is unavailable until DATABASE_URL is configured." });
+    try {
+      const result = await createManualLead(req.body, req.adminUser);
+      await audit(req, 'lead.created_manually', 'lead', result.publicId, { source: 'manual' });
+      res.status(201).json(result);
+    } catch (error) {
+      if (error?.code === 'VALIDATION') return res.status(422).json({ error: error.message, details: error.details || [] });
+      console.error("[admin] manual lead creation failed:", error.message);
+      res.status(503).json({ error: "The lead could not be created." });
     }
   });
 

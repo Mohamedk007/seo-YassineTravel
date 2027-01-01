@@ -256,6 +256,63 @@ export async function updateLeadStatus(publicIdValue, status, actor, actorId = n
   });
 }
 
+export function validateManualLead(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { errors: ['Lead data must be an object.'], value: null };
+  const value = {
+    fullName: clean(input.fullName, 160),
+    email: clean(input.email, 254).toLowerCase(),
+    phone: clean(input.phone, 40),
+    requestedDates: clean(input.requestedDates, 120),
+    message: clean(input.message, 10000),
+    passengers: input.passengers === '' || input.passengers === undefined || input.passengers === null ? null : Number(input.passengers),
+    locale: input.locale === 'fr' ? 'fr' : 'en',
+  };
+  const errors = [];
+  if (!value.fullName) errors.push('Name is required.');
+  if (!value.email && !value.phone) errors.push('An email address or phone number is required.');
+  if (value.email && !EMAIL.test(value.email)) errors.push('A valid email is required.');
+  if (input.passengers !== undefined && input.passengers !== '' && input.passengers !== null && (!Number.isInteger(value.passengers) || value.passengers < 1 || value.passengers > 200)) errors.push('Passenger count is invalid.');
+  return { errors, value };
+}
+
+export async function createManualLead(input, actor) {
+  const validation = validateManualLead(input);
+  if (validation.errors.length) throw validationError(validation.errors.join(' '));
+  const value = validation.value;
+
+  return withTransaction(async (connection) => {
+    const year = new Date().getUTCFullYear();
+    await connection.execute('INSERT IGNORE INTO enquiry_counters (enquiry_year, last_number) VALUES (?, 0)', [year]);
+    const [counterRows] = await connection.execute('SELECT last_number FROM enquiry_counters WHERE enquiry_year = ? FOR UPDATE', [year]);
+    const nextNumber = BigInt(counterRows[0].last_number) + 1n;
+    await connection.execute('UPDATE enquiry_counters SET last_number = ? WHERE enquiry_year = ?', [nextNumber.toString(), year]);
+    const reference = `ENQ-${year}-${nextNumber.toString().padStart(6, '0')}`;
+    const publicIdValue = publicId();
+    let customerId = null;
+    if (value.email || value.phone) {
+      const [matches] = await connection.execute(
+        `SELECT id FROM customers
+          WHERE (email IS NOT NULL AND email = ?) OR (phone IS NOT NULL AND ? IS NOT NULL AND phone = ?)
+          ORDER BY CASE WHEN email = ? THEN 0 ELSE 1 END, id LIMIT 1`,
+        [value.email || null, value.phone || null, value.phone || null, value.email || null]
+      );
+      customerId = matches[0]?.id || null;
+    }
+    const [result] = await connection.execute(
+      `INSERT INTO leads (public_id, enquiry_reference, customer_id, source, locale, status, full_name,
+        email, phone, requested_dates, passengers, message, metadata_json, consent_at, dedupe_key)
+       VALUES (?, ?, ?, 'manual', ?, 'new', ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+      [publicIdValue, reference, customerId, value.locale, value.fullName, value.email || null, value.phone || null,
+        value.requestedDates || null, value.passengers, value.message || null, JSON.stringify({ createdManually: true })]
+    );
+    await connection.execute(
+      'INSERT INTO lead_events (lead_id, event_type, to_status, note, actor) VALUES (?, ?, ?, ?, ?)',
+      [result.insertId, 'created', 'new', 'Lead created manually in the CRM.', actor || null]
+    );
+    return { publicId: publicIdValue, reference, status: 'new' };
+  });
+}
+
 export async function updateLead(publicIdValue, input, actor) {
   const value = normalizeLeadUpdate(input);
   return withTransaction(async (connection) => {
